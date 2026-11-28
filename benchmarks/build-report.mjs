@@ -37,7 +37,7 @@ function fromBaseline(file) {
 
 const corpora = run.corpora.map(c => ({
   id: c.id, name: c.name, url: c.url, version: c.version, languages: c.languages, scoring: c.scoring,
-  runAt: c.runAt, files: c.files ?? null, wallMs: c.wallMs ?? null,
+  runAt: c.runAt, files: c.files ?? null, wallMs: c.wallMs ?? null, peakRssMb: c.peakRssMb ?? null,
   categories: c.baseline ? fromBaseline(c.baseline) : score(c.scorer, c.args),
 }));
 

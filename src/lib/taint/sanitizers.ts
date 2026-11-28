@@ -32,6 +32,14 @@ export const NUMERIC_CLEARS = NUMERIC;
 /** `Math.min(n, 4096)` / `n.coerceAtMost(4096)`: one operand is a literal cap, so the size no longer comes from the request (CONTROL cleared). */
 const CAPPED: Clears = (_callee, args) => args.some(a => /^\s*\(?\s*-?\d[\d_]*[LlUu]?\s*\)?\s*$/.test(a) || /^[A-Z][A-Z0-9_]{2,}$/.test(a.trim())) ? C.CONTROL : 0;
 
+/** zod schema chain that confines a parsed value (see zodSchemaClears). The schema must start from `z.`. */
+const ZOD_CONFINING = /^z\.(?:coerce\.)?(?:number|int|boolean|bigint|enum|nativeEnum|literal)\b|\.(?:uuid|cuid2?|ulid|int|nonnegative|positive)\s*\(/;
+/** What a zod `z.…parse(x)` chain clears: the injection classes when the schema fixes the value's shape, nothing otherwise. Only for a chain
+ * rooted at `z.` (the caller checks): `.parse` in general is NOT a sanitizer (`JSON.parse` decodes, `url.parse` splits). */
+export function zodSchemaClears(chainText: string): number {
+  return /^z\./.test(chainText) && ZOD_CONFINING.test(chainText) ? NUMERIC : 0;
+}
+
 const TABLES: Record<SanitizerLang, Table> = {
   js: {
     exact: {

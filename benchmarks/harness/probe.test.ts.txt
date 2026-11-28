@@ -24,11 +24,14 @@ it("probe", () => {
   const t0 = Date.now();
   const files = walk(root, ext).map(p => ({ path: path.relative(root, p).split(path.sep).join("/"), content: fs.readFileSync(p, "utf8") }));
   const out: string[] = [];
+  let peakRss = process.memoryUsage().rss;   // sampled after every batch: the high-water mark of a run, not its end state
   for (let i = 0; i < files.length; i += 300) {
     const r = runScan({ repo: "t", pr_number: 1, commit_sha: "a", branch: "main", files: files.slice(i, i + 300) });
+    peakRss = Math.max(peakRss, process.memoryUsage().rss);
     for (const f of r.files) for (const ind of f.indicators) if (ind.line != null) out.push(`${ind.severity}\t${ind.id}\t${f.file_path}:${ind.line}\t${(ind.detail ?? "").replace(/\s+/g, " ").slice(0, 200)}`);
   }
   fs.writeFileSync(process.env.OUT!, out.join("\n") + "\n");
-  console.log(`files=${files.length} findings=${out.length} ms=${Date.now() - t0}`);
+  peakRss = Math.max(peakRss, process.memoryUsage().rss);
+  console.log(`files=${files.length} findings=${out.length} ms=${Date.now() - t0} rssMb=${Math.round(peakRss / 1048576)}`);
 });
 

@@ -44,10 +44,10 @@ for (const { key, label } of LANGS) {
   const tsv = path.join(probeDir, `${key}.tsv`), log = path.join(probeDir, `${key}.log`);
   if (!csvName || !fs.existsSync(tsv)) { console.log(`skip ${key}: no expected results or probe output`); continue; }
   const version = /expectedresults-(.+)\.csv$/.exec(csvName)[1];
-  const m = /files=(\d+)\s+findings=\d+\s+ms=(\d+)/.exec(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
+  const m = /files=(\d+)\s+findings=\d+\s+ms=(\d+)(?:\s+rssMb=(\d+))?/.exec(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
   const entry = {
     id: `sast-benchmark-${key}`, name: `SAST Benchmark — ${label}`, url: "https://github.com/0llino/sast-benchmark", version, languages: [label],
-    scoring: SCORING, runAt, files: m ? Number(m[1]) : null, wallMs: m ? Number(m[2]) : null,
+    scoring: SCORING, runAt, files: m ? Number(m[1]) : null, wallMs: m ? Number(m[2]) : null, peakRssMb: m && m[3] ? Number(m[3]) : null,
     categories: scoreOf(path.join(dir, csvName), tsv), engineCommit,
   };
   const at = report.corpora.findIndex(c => c.id === entry.id);

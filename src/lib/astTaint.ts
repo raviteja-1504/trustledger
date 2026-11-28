@@ -33,7 +33,7 @@ import {
   type Arm, type Guard, type ParamSinkFact, type StoredProvenanceIO,
   type SuppressedSink, type TaintEnv, type TraceResolver, type TraceStep,
 } from "./taint/taintCore";
-import { sanitizerClears, NUMERIC_CLEARS } from "./taint/sanitizers";
+import { sanitizerClears, NUMERIC_CLEARS, zodSchemaClears } from "./taint/sanitizers";
 import { propagatorNames } from "./taint/models/propagators";
 import { sinkModelFor } from "./taint/models/sinks";
 import { anchoredPatternClears, charClassClears, removesLineBreaks } from "./taint/charClass";
@@ -1634,6 +1634,13 @@ function makeTaintMask(propagating: Map<string, ParamShape[]>, sticky?: Map<stri
     // Known sanitizer: the argument's taint passes THROUGH minus only the
     // classes this sanitizer actually neutralizes (an HTML escaper leaves
     // SQL/command/path taint intact). Opaque calls stay untainted below.
+    // A call chain has no calleeText. A zod schema (`z.string().uuid().parse(x)`) is judged by its chain text, which must start from `z.`;
+    // only its own `.parse` / `.parseAsync` -- never a `.parse` in general (JSON.parse decodes, url.parse splits).
+    if (ts.isPropertyAccessExpression(expr.expression) && ts.isCallExpression(expr.expression.expression) &&
+        (expr.expression.name.text === "parse" || expr.expression.name.text === "parseAsync") && expr.arguments[0]) {
+      const chain = expr.expression.getText().replace(/\s+/g, "");
+      if (/^z\./.test(chain)) return applySanitizer(taintMask(expr.arguments[0], env), zodSchemaClears(chain));
+    }
     const calleeName = calleeText(expr.expression);
     if (calleeName) {
       const clears = sanitizerClears("js", calleeName);
@@ -2021,6 +2028,12 @@ function guardsOfCondition(cond: ts.Expression, sf: ts.SourceFile): Guard[] {
     if (ts.isPropertyAccessExpression(callee) && (callee.name.text === "includes" || callee.name.text === "has") &&
         cond.arguments.length === 1 && arg && ts.isIdentifier(arg) && isLiteralCollection(callee.expression, sf)) {
       return [{ name: arg.text, holds: "true" }];
+    }
+    // ALLOWED_HOSTS.includes(u.hostname) / .has(u.host) / .includes(u.origin) against a literal-only collection: the URL's host is one we named
+    if (ts.isPropertyAccessExpression(callee) && (callee.name.text === "includes" || callee.name.text === "has") &&
+        cond.arguments.length === 1 && arg && ts.isPropertyAccessExpression(arg) && ts.isIdentifier(arg.expression) &&
+        /^(?:hostname|host|origin)$/.test(arg.name.text) && isLiteralCollection(callee.expression, sf)) {
+      return [{ name: arg.expression.text, holds: "true", clears: SinkClass.SSRF | SinkClass.REDIRECT }];
     }
     // `next.startsWith("/")` / `next.startsWith("//")`: facets that, together, prove a same-site path (redirect class only)
     if (ts.isPropertyAccessExpression(callee) && callee.name.text === "startsWith" && ts.isIdentifier(callee.expression) &&

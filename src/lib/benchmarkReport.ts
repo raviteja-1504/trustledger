@@ -21,6 +21,8 @@ export interface CorpusResult {
   runAt: string;
   files: number | null;
   wallMs: number | null;
+  /** Highest resident memory of the scanning process during the run, in MB. Absent or null = not recorded for this run (older runs). */
+  peakRssMb?: number | null;
   categories: CategoryResult[];
   /** Set when this corpus was re-measured on a different engine than the report's engineCommit ("b4505ab+" = that
    * commit plus uncommitted changes of the same day). */
@@ -57,19 +59,30 @@ export interface BenchmarkReport {
 
 export const BENCHMARK_REPORT = report as BenchmarkReport;
 
-export interface Rates { tp: number; fn: number; fp: number; tn: number; tpr: number; fpr: number; score: number; cases: number }
+export interface Rates {
+  tp: number; fn: number; fp: number; tn: number; tpr: number; fpr: number; score: number; cases: number;
+  /** TP / (TP + FP): of everything flagged, the share that was a labelled vulnerability. 0 when nothing was flagged. */
+  precision: number;
+}
 
 export function rates(cats: readonly CategoryResult[]): Rates {
   const tp = cats.reduce((s, c) => s + c.tp, 0), fn = cats.reduce((s, c) => s + c.fn, 0);
   const fp = cats.reduce((s, c) => s + c.fp, 0), tn = cats.reduce((s, c) => s + c.tn, 0);
   const tpr = tp + fn ? tp / (tp + fn) : 0, fpr = fp + tn ? fp / (fp + tn) : 0;
-  return { tp, fn, fp, tn, tpr, fpr, score: Math.round((tpr - fpr) * 1000) / 10, cases: tp + fn + fp + tn };
+  const precision = tp + fp ? tp / (tp + fp) : 0;
+  return { tp, fn, fp, tn, tpr, fpr, precision, score: Math.round((tpr - fpr) * 1000) / 10, cases: tp + fn + fp + tn };
 }
 
 /** The OWASP-style category average: each category's (TPR - FPR), averaged with equal weight. */
 export function categoryAverage(cats: readonly CategoryResult[]): number {
   const scores = cats.map(c => rates([c])).filter(r => r.cases > 0).map(r => r.tpr - r.fpr);
   return scores.length ? Math.round((scores.reduce((s, x) => s + x, 0) / scores.length) * 1000) / 10 : 0;
+}
+
+/** The highest peak memory any corpus run recorded, or null when none did. A maximum, never an average: capacity is sized to the worst run. */
+export function peakMemoryMb(corpora: readonly { peakRssMb?: number | null }[]): number | null {
+  const seen = corpora.map(c => c.peakRssMb).filter((m): m is number => typeof m === "number" && m > 0);
+  return seen.length ? Math.max(...seen) : null;
 }
 
 /** Files per second over the corpus run, when its timing was captured. */

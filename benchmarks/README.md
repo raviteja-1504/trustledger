@@ -50,7 +50,18 @@ node benchmarks/scorers/score_benchjava.js /path/to/BenchmarkJava/expectedresult
 node benchmarks/scorers/score_juliet.js /path/to/juliet-cs/src/testcases juliet_cs.tsv "CWE89_SQL_Injection/s01,..." '<file regex>' '\.cs$'
 ```
 
-The score is TPR − FPR in percentage points (the OWASP Benchmark convention). The mapping from TrustLedger rule
+The score is TPR − FPR in percentage points (the OWASP Benchmark convention). The report also shows, from the same counts:
+
+- **Recall (TPR)** = TP / (TP + FN): the share of labelled vulnerabilities found.
+- **False-positive rate (FPR)** = FP / (FP + TN): the share of safe samples flagged.
+- **Precision** = TP / (TP + FP): of everything flagged, the share that was a labelled vulnerability. Counts are pooled across
+  categories before dividing, never an average of category ratios. It is 0 (not NaN) when nothing was flagged.
+- **Throughput and peak memory**: the probe harness logs `files=N findings=M ms=T rssMb=R`; `rssMb` is the highest resident
+  memory sampled after each batch of 300 files, so it is a high-water mark. The report shows the **highest** of any run (capacity
+  is sized to the worst case) and says so when no run recorded it. Runs made before this was added have no figure; it is not estimated.
+
+Benchmark figures come only from the labelled public corpora above. They are never mixed with what scans of customers' code
+find: production scans have no ground truth, so no rate can be computed from them. The mapping from TrustLedger rule
 ids to each corpus's categories is the `RULES` table at the top of each scorer. Mapping changes are listed here
 because they move scores without any engine change:
 

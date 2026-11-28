@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SitePage, Section, Card, Pill, TableWrap, BORDER, CYAN, EMERALD, ROSE, AMBER, VIOLET } from "@/components/marketing/Site";
 import { VULNBENCH as VB } from "@/lib/vulnbenchReport";
-import { BENCHMARK_REPORT as R, rates, categoryAverage, throughput, pct, engineCommits, type CorpusResult } from "@/lib/benchmarkReport";
+import { BENCHMARK_REPORT as R, rates, categoryAverage, throughput, peakMemoryMb, pct, engineCommits, type CorpusResult } from "@/lib/benchmarkReport";
 
 export const metadata: Metadata = {
   title: "Benchmark report — TrustLedger",
@@ -33,6 +33,7 @@ function CorpusTable({ c }: { c: CorpusResult }) {
         <span className="font-mono text-sm"><span className="text-white/45">score </span><strong className="text-white">{t.score}</strong></span>
         <span className="font-mono text-sm"><span className="text-white/45">TPR </span><strong style={{ color: EMERALD }}>{pct(t.tpr)}</strong></span>
         <span className="font-mono text-sm"><span className="text-white/45">FPR </span><strong style={{ color: t.fpr > 0.1 ? ROSE : AMBER }}>{pct(t.fpr)}</strong></span>
+        <span className="font-mono text-sm"><span className="text-white/45">precision </span><strong className="text-white">{pct(t.precision)}</strong></span>
         <span className="text-[12px] text-white/40 group-open:hidden">show categories ▾</span>
       </summary>
       <div className="px-5 pb-5 space-y-3">
@@ -78,7 +79,7 @@ function ByCorpusGlance() {
       </p>
       <TableWrap>
         <table className="w-full text-[12.5px] font-mono mt-3">
-          <thead><tr className="text-left text-white/45">{["Corpus", "Languages", "Samples", "Recall (TPR)", "False-positive rate"].map(h => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
+          <thead><tr className="text-left text-white/45">{["Corpus", "Languages", "Samples", "Recall (TPR)", "False-positive rate", "Precision"].map(h => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
           <tbody>
             {rows.map(({ c, r }) => (
               <tr key={c.name} className="border-t" style={{ borderColor: BORDER }}>
@@ -87,6 +88,7 @@ function ByCorpusGlance() {
                 <td className="px-3 py-1.5 text-white/60">{r.cases.toLocaleString()}</td>
                 <td className="px-3 py-1.5 font-bold" style={{ color: EMERALD }}>{pct(r.tpr)}</td>
                 <td className="px-3 py-1.5" style={{ color: r.fpr > 0.1 ? ROSE : "rgba(255,255,255,0.7)" }}>{pct(r.fpr)}</td>
+                <td className="px-3 py-1.5">{pct(r.precision)}</td>
               </tr>
             ))}
           </tbody>
@@ -101,14 +103,16 @@ export default function BenchmarksPage() {
   const timed = R.corpora.filter(c => throughput(c) !== null);
   const totalFiles = timed.reduce((s, c) => s + (c.files ?? 0), 0);
   const totalMs = timed.reduce((s, c) => s + (c.wallMs ?? 0), 0);
+  const peakMem = peakMemoryMb(R.corpora);
   return (
     <SitePage active="/benchmarks" eyebrow={`Measured ${fmtDate(R.generatedAt)} · engine ${engineCommits(R).join(", ")}`} title="Benchmark report"
       lede={<>How often the engines find real vulnerabilities, and how often they flag safe code, on public labelled benchmarks that anyone can download. Every number below comes from a run of the scorers against engine commit <code className="font-mono text-white/85">{R.engineCommit}</code>, except where a corpus names the later engine it was re-measured on. Failures and limitations are listed alongside the wins. <a href="/benchmarks/report.json" className="underline underline-offset-2 text-white/85">Download the machine-readable report</a>.</>}>
       <Section>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Stat label="Recall (TPR)" value={pct(all.tpr)} sub={`${all.tp.toLocaleString()} of ${(all.tp + all.fn).toLocaleString()} labelled vulnerabilities, all corpora`} color={EMERALD} />
           <Stat label="False-positive rate" value={pct(all.fpr)} sub={`${all.fp.toLocaleString()} of ${(all.fp + all.tn).toLocaleString()} safe samples flagged`} color={AMBER} />
-          <Stat label="Scan throughput" value={totalMs ? `${Math.round(totalFiles / (totalMs / 1000))} files/s` : "—"} sub={`${totalFiles.toLocaleString()} files across the timed runs. ${R.environment}`} color={VIOLET} />
+          <Stat label="Precision" value={pct(all.precision)} sub={`${all.tp.toLocaleString()} of ${(all.tp + all.fp).toLocaleString()} flagged samples were labelled vulnerabilities (${all.fp.toLocaleString()} false positives, ${all.fn.toLocaleString()} missed)`} color={CYAN} />
+          <Stat label="Scan throughput" value={totalMs ? `${Math.round(totalFiles / (totalMs / 1000))} files/s` : "—"} sub={`${totalFiles.toLocaleString()} files across the timed runs. ${peakMem ? `Peak memory ${peakMem} MB (highest of any run).` : "Peak memory was not recorded for these runs."} ${R.environment}`} color={VIOLET} />
         </div>
         <p className="text-[12px] text-white/45 mt-3">Pooled numbers weight large corpora more heavily; per-corpus and per-category results are below. Precision is not a single meaningful number across corpora with different positive/negative ratios, so each table lists TP, FN, FP and TN for you to compute it.</p>
         <ByCorpusGlance />
