@@ -64,12 +64,22 @@ describe("home page: the same words and links, now moving", () => {
     expect(details.length).toBeGreaterThanOrEqual(5);
     details.forEach(d => expect(d.querySelector("p.mk-answer")).not.toBeNull());
   });
-  it("the hero card is decorative motion over real content: chips are hidden from assistive technology", () => {
+  it("the hero tells its story as six stages, in order, and says it is an illustration", () => {
     const { container } = render(<LandingClient evidence={evidence} />);
-    const chips = container.querySelectorAll(".mk-chip");
-    expect(chips.length).toBeGreaterThanOrEqual(3);
-    chips.forEach(c => expect(c).toHaveAttribute("aria-hidden", "true"));
-    expect(container.querySelector(".mk-scan")).toHaveAttribute("aria-hidden", "true");
+    const stages = Array.from(container.querySelectorAll('ol[aria-label="The stages one pull request passes through"] > li')).map(li => li.getAttribute("data-stage"));
+    expect(stages).toEqual(["open", "trace", "secrets", "ai", "review", "seal"]);
+    expect(screen.getAllByText(/illustrative example/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /watch the real engine scan code/ })).toHaveAttribute("href", "#simulator");
+  });
+  it("the terminal repeats what the stages already say, so it is hidden from assistive technology", () => {
+    const { container } = render(<LandingClient evidence={evidence} />);
+    const terminal = Array.from(container.querySelectorAll('[aria-hidden="true"]')).find(e => e.textContent?.includes("trustledger check #482"));
+    expect(terminal).toBeDefined();
+  });
+  it("the second headline line carries the drawn underline", () => {
+    render(<LandingClient evidence={evidence} />);
+    const line = screen.getByText("Establish Trust in Every Release.");
+    expect(line.className).toContain("mk-underline");
   });
   it("the closing call to action and the explore tiles still link where they did", () => {
     render(<LandingClient evidence={evidence} />);
@@ -113,7 +123,7 @@ describe("shared site chrome", () => {
 
 describe("the motion stylesheet", () => {
   const used = new Set<string>();
-  for (const f of ["src/app/LandingClient.tsx", "src/components/marketing/Site.tsx", "src/components/marketing/ScanSimulator.tsx"]) {
+  for (const f of ["src/app/LandingClient.tsx", "src/components/marketing/Site.tsx", "src/components/marketing/ScanSimulator.tsx", "src/components/marketing/ReleasePath.tsx"]) {
     for (const m of fs.readFileSync(path.join(ROOT, f), "utf8").matchAll(/\bmk-[a-z0-9-]+/g)) used.add(m[0]);
   }
   it("defines every mk- class the components use", () => {

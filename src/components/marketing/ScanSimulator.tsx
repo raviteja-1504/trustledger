@@ -42,7 +42,7 @@ export function matchSamplePath(paths: readonly string[], p: string | undefined)
 }
 
 export default function ScanSimulator() {
-  const [sampleId, setSampleId] = useState(DEMO_SAMPLES[0].id);
+  const [sampleId, setSampleId] = useState<string | null>(null);   // nothing is chosen, so nothing is scanned, until the visitor picks
   const [variant, setVariant] = useState<Variant>("vulnerable");
   const [phase, setPhase] = useState<Phase>("idle");
   const [result, setResult] = useState<DemoScanResponse | null>(null);
@@ -54,11 +54,9 @@ export default function ScanSimulator() {
   const cache = useRef(new Map<string, DemoScanResponse>());
   const runId = useRef(0);
   const timers = useRef<number[]>([]);
-  const started = useRef(false);
-  const rootRef = useRef<HTMLElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
 
-  const sample = useMemo(() => DEMO_SAMPLES.find(s => s.id === sampleId) ?? DEMO_SAMPLES[0], [sampleId]);
+  const sample = useMemo(() => DEMO_SAMPLES.find(s => s.id === sampleId) ?? null, [sampleId]);
 
   const clearTimers = useCallback(() => { timers.current.forEach(t => window.clearTimeout(t)); timers.current = []; }, []);
   useEffect(() => () => { runId.current++; clearTimers(); }, [clearTimers]);
@@ -97,31 +95,19 @@ export default function ScanSimulator() {
     if (wait === 0) reveal(); else timers.current.push(window.setTimeout(reveal, wait));
   }, [clearTimers]);
 
-  // the first scan starts by itself when the section scrolls into view
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(entries => {
-      if (entries.some(e => e.isIntersecting) && !started.current) { started.current = true; void run(sampleId, variant); io.disconnect(); }
-    }, { threshold: 0.35 });
-    io.observe(el);
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run]);
-
   const rows = useMemo(() => (result ? findingsOf(result) : []), [result]);
   const steps = rows[selected]?.trace ?? [];
   const visible = steps.slice(0, shown);
   const active = visible[visible.length - 1];
-  const paths = sample.files.map(f => f.path);
+  const paths = sample ? sample.files.map(f => f.path) : [];
   const matchPath = (p: string | undefined) => matchSamplePath(paths, p);
   const viewPath = pinFile ?? matchPath(active?.file) ?? matchPath(rows[selected]?.file) ?? paths[0];
-  const file = sample.files.find(f => f.path === viewPath) ?? sample.files[0];
-  const code = (variant === "fixed" ? file.fixed : file.vulnerable).replace(/\n$/, "");
+  const file = sample ? (sample.files.find(f => f.path === viewPath) ?? sample.files[0]) : undefined;
+  const code = file ? (variant === "fixed" ? file.fixed : file.vulnerable).replace(/\n$/, "") : "";
   const lines = code.split("\n");
   const lit = new Map<number, string>();
-  for (const st of visible) if (matchPath(st.file) === file.path) lit.set(st.line, st.kind);
-  const activeHere = active && matchPath(active.file) === file.path ? active : undefined;
+  for (const st of visible) if (matchPath(st.file) === file?.path) lit.set(st.line, st.kind);
+  const activeHere = active && matchPath(active.file) === file?.path ? active : undefined;
 
   // keep the line the trace has just reached in view
   useEffect(() => {
@@ -129,24 +115,24 @@ export default function ScanSimulator() {
     if (!box || !activeHere || typeof box.scrollTo !== "function") return;
     const el = box.querySelector<HTMLElement>(`[data-line="${activeHere.line}"]`);
     if (el) box.scrollTo({ top: Math.max(0, el.offsetTop - 72), behavior: canAnimate() ? "smooth" : "auto" });
-  }, [activeHere?.line, activeHere?.file, file.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeHere?.line, activeHere?.file, file?.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickSample = (id: string) => { if (id === sampleId) return; setSampleId(id); setVariant("vulnerable"); void run(id, "vulnerable"); };
-  const pickVariant = (v: Variant) => { if (v === variant) return; setVariant(v); void run(sampleId, v); };
+  const pickVariant = (v: Variant) => { if (!sampleId || v === variant) return; setVariant(v); void run(sampleId, v); };
   const pickFinding = (i: number) => { setSelected(i); setShown(rows[i]?.trace.length ?? 0); setPinFile(null); setPhase("done"); clearTimers(); };
 
   const gate = result ? (result.mergeBlocked ? { text: "Merge held", color: ROSE } : { text: "Merge allowed", color: EMERALD }) : null;
   const busy = phase === "scanning" || phase === "revealing";
 
   return (
-    <section ref={rootRef} id="simulator" aria-label="Live scan simulator" className="relative py-24 px-5 overflow-hidden"
+    <section id="simulator" aria-label="Live scan simulator" className="relative py-24 px-5 overflow-hidden"
       style={{ background: `radial-gradient(ellipse 70% 50% at 50% 0%, ${CYAN}10, transparent 62%), ${INK}` }}>
       <div className="max-w-6xl mx-auto">
         <Reveal once className="text-center mb-8">
           <Eyebrow>Live scan</Eyebrow>
           <h2 className="text-4xl font-black text-white mt-4 tracking-tight">Watch it find the bug</h2>
           <p className="text-white/60 mt-3 max-w-2xl mx-auto text-lg">
-            Pick a real sample. This is TrustLedger&apos;s actual engine scanning it, not a recording: every finding, step and timing below is what it returned.
+            Pick a real sample and the scan runs right then. This is TrustLedger&apos;s actual engine, not a recording: every finding, step and timing below is what it returned.
           </p>
         </Reveal>
 
@@ -164,6 +150,15 @@ export default function ScanSimulator() {
 
         <div className="grid lg:grid-cols-[1.1fr_1fr] gap-5 items-start">
           {/* code */}
+          {!sample || !file ? (
+            <div className="rounded-2xl border border-dashed flex flex-col items-center justify-center text-center px-6 py-16 min-h-[22rem]" style={{ borderColor: "rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.025)" }}>
+              <span className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ color: CYAN, background: `${CYAN}14`, border: `1px solid ${CYAN}44` }} aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></svg>
+              </span>
+              <p className="text-white/85 font-semibold">No sample chosen yet</p>
+              <p className="text-sm text-white/50 mt-1 max-w-xs">Pick one above to load its code. Nothing is scanned until you do.</p>
+            </div>
+          ) : (
           <div className="relative rounded-2xl overflow-hidden border text-left" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.96), rgba(6,10,18,0.98))", boxShadow: "0 30px 80px rgba(0,0,0,0.5)" }}>
             <div className="flex items-center gap-1 px-3 pt-2 border-b overflow-x-auto" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.035)" }} role="tablist" aria-label="Files">
               {sample.files.map(f => (
@@ -195,12 +190,13 @@ export default function ScanSimulator() {
                     style={{ background: variant === v ? (v === "fixed" ? `${EMERALD}26` : `${ROSE}26`) : "transparent", color: variant === v ? (v === "fixed" ? EMERALD : ROSE) : "rgba(255,255,255,0.55)" }}>{v}</button>
                 ))}
               </div>
-              <button type="button" onClick={() => { started.current = true; void run(sampleId, variant); }} disabled={busy}
+              <button type="button" onClick={() => { if (sampleId) void run(sampleId, variant); }} disabled={busy}
                 className="mk-btn text-[13px] font-bold px-4 py-2 rounded-lg text-[#050810] disabled:opacity-60" style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})` }}>
                 {phase === "idle" ? "Scan this code" : busy ? "Scanning…" : "Scan again"}
               </button>
             </div>
           </div>
+          )}
 
           {/* result */}
           <div className="rounded-2xl border text-left overflow-hidden" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.94), rgba(6,10,18,0.97))", boxShadow: "0 30px 80px rgba(0,0,0,0.5)" }}>
@@ -213,7 +209,7 @@ export default function ScanSimulator() {
             </div>
 
             <div className="p-4 space-y-4 min-h-[16rem]">
-              {phase === "idle" && <p className="text-sm text-white/55 leading-relaxed">Scroll here and the scan starts by itself, or press <strong className="text-white/80">Scan this code</strong>. It runs the real engine on the code at left.</p>}
+              {phase === "idle" && <p className="text-sm text-white/55 leading-relaxed">Nothing is scanned until you choose. Pick a sample above and the real engine scans it right here.</p>}
               {phase === "scanning" && <p className="text-sm text-white/55">Parsing, building the data-flow graph and tracing every value from input to sink…</p>}
               {phase === "error" && (
                 <div role="alert" className="rounded-xl border px-4 py-3 text-sm" style={{ borderColor: `${AMBER}55`, background: `${AMBER}12`, color: "rgba(255,255,255,0.8)" }}>
@@ -229,7 +225,7 @@ export default function ScanSimulator() {
                   {rows.length === 0 ? (
                     <div className="mk-drop rounded-xl border px-4 py-3.5" style={{ borderColor: `${EMERALD}55`, background: `${EMERALD}12` }}>
                       <p className="font-bold text-white flex items-center gap-2"><span style={{ color: EMERALD }}>✓</span> No findings</p>
-                      <p className="text-[13px] text-white/70 mt-1 leading-relaxed">{sample.fixNote}</p>
+                      <p className="text-[13px] text-white/70 mt-1 leading-relaxed">{sample?.fixNote}</p>
                     </div>
                   ) : (
                     <ul className="space-y-2" aria-label="Findings">
@@ -277,7 +273,7 @@ export default function ScanSimulator() {
                     </div>
                   )}
                   {variant === "vulnerable" && phase === "done" && rows.length > 0 && (
-                    <p className="text-[12.5px] text-white/55 leading-relaxed">{sample.summary}</p>
+                    <p className="text-[12.5px] text-white/55 leading-relaxed">{sample?.summary}</p>
                   )}
                 </>
               )}

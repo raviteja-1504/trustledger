@@ -9,8 +9,9 @@ import { LANGUAGE_ENGINES, type LanguageEngine } from "@/lib/publicCoverage";
 import { SiteNav, SiteFooter } from "@/components/marketing/Site";
 import { EarlyAccessBanner } from "@/components/marketing/EarlyAccessBanner";
 import ScanSimulator from "@/components/marketing/ScanSimulator";
+import ReleasePath from "@/components/marketing/ReleasePath";
 import { IAC_FORMATS } from "@/lib/siteContent";
-import { spotlightLeave, spotlightMove } from "@/components/motion/spotlight";
+import { spotlightMove } from "@/components/motion/spotlight";
 
 /** Figures computed server-side (app/page.tsx) from the published benchmark report and the engine registries. */
 export interface LandingEvidence {
@@ -240,82 +241,6 @@ function Eyebrow({ children, color = CYAN }: { children: React.ReactNode; color?
   );
 }
 
-// ── Hero visual: what a pull request gets ───────────────────────────────────
-
-/** An illustrative pull-request check (labelled as an example on the card): the signals, the files and the gate. */
-const PR_SIGNALS = [
-  { label: "AI-generated", value: "62%", tone: VIOLET },
-  { label: "Vulnerabilities traced", value: "2", tone: ROSE },
-  { label: "Secrets", value: "1", tone: AMBER },
-  { label: "Reachable deps", value: "3", tone: CYAN },
-];
-const PR_FILES = [
-  { file: "src/billing/export.ts", risk: "CRITICAL", tone: ROSE, note: "SQL injection traced across 2 files", state: "needs sign-off" },
-  { file: "src/auth/session.ts", risk: "HIGH", tone: AMBER, note: "78% AI-generated · Cursor", state: "needs sign-off" },
-  { file: "src/ui/Table.tsx", risk: "LOW", tone: EMERALD, note: "No findings", state: "clear" },
-];
-
-function PrCheckVisual() {
-  return (
-    <div className="relative mk-float">
-      <div className="absolute -inset-6 rounded-[2rem] blur-3xl pointer-events-none" style={{ background: `linear-gradient(135deg, ${CYAN}26, ${VIOLET}1f, ${ROSE}1a)` }} />
-      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 0, top: "-18px", right: "-14px", color: ROSE, borderColor: `${ROSE}55`, background: "rgba(20,8,14,0.9)" } as React.CSSProperties} aria-hidden="true">SQL injection · traced</span>
-      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 1, bottom: "64px", left: "-34px", color: VIOLET, borderColor: `${VIOLET}55`, background: "rgba(14,10,26,0.9)" } as React.CSSProperties} aria-hidden="true">62% AI-generated</span>
-      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 2, bottom: "-16px", right: "34px", color: AMBER, borderColor: `${AMBER}55`, background: "rgba(24,16,4,0.9)" } as React.CSSProperties} aria-hidden="true">Secret caught</span>
-      <div onPointerMove={spotlightMove} onPointerLeave={spotlightLeave} data-tilt="" className="mk-spot tl-tilt relative rounded-2xl overflow-hidden border text-left" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.94), rgba(6,10,18,0.97))", boxShadow: "0 40px 100px rgba(0,0,0,0.6)" }}>
-        <span className="mk-conic" style={{ inset: 0 }} aria-hidden="true" />
-        <span className="mk-scan" aria-hidden="true" />
-        <div className="px-4 py-2.5 flex items-center gap-2 border-b" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.035)" }}>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${ROSE}80` }} />
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${AMBER}80` }} />
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${EMERALD}80` }} />
-          </div>
-          <span className="text-[11px] font-mono font-semibold ml-2 text-white/70">TrustLedger check · pull request</span>
-          <span className="ml-auto text-[10px] font-mono text-white/40">illustrative example</span>
-        </div>
-        <div className="p-5 sm:p-6 space-y-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-white/90 font-bold truncate">Add CSV export to billing</p>
-              <p className="text-[11.5px] font-mono text-white/45 mt-0.5 truncate">#482 · feature/billing-export · 14 files</p>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-[10px] font-bold uppercase tracking-wider font-mono" style={{ color: ROSE }}>Risk · High</p>
-              <p className="text-3xl font-black font-mono leading-none mt-0.5" style={{ color: ROSE }}>74</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {PR_SIGNALS.map(sg => (
-              <div key={sg.label} className="rounded-xl border px-3 py-2.5" style={{ borderColor: `${sg.tone}33`, background: `${sg.tone}0f` }}>
-                <p className="text-xl font-black font-mono leading-none" style={{ color: sg.tone }}>{sg.value}</p>
-                <p className="text-[10.5px] text-white/55 mt-1.5 leading-tight">{sg.label}</p>
-              </div>
-            ))}
-          </div>
-          <ul className="tl-stagger space-y-2">
-            {PR_FILES.map(f => (
-              <li key={f.file} className="flex items-center gap-3 rounded-xl border px-3 py-2.5" style={{ borderColor: "rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.025)" }}>
-                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded font-mono shrink-0" style={{ color: f.tone, background: `${f.tone}1a` }}>{f.risk}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] font-mono text-white/85 truncate">{f.file}</p>
-                  <p className="text-[11px] text-white/45 truncate">{f.note}</p>
-                </div>
-                <span className="text-[10.5px] font-mono shrink-0" style={{ color: f.state === "clear" ? EMERALD : "rgba(255,255,255,0.5)" }}>{f.state}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="rounded-xl border px-4 py-3 flex items-center gap-3" style={{ borderColor: `${ROSE}44`, background: `${ROSE}12` }}>
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: ROSE, boxShadow: `0 0 10px ${ROSE}` }} />
-            <p className="text-[12.5px] text-white/80"><strong className="text-white">Merge held</strong> until the 2 flagged files are signed off by a named reviewer.</p>
-          </div>
-        </div>
-      </div>
-      <p className="relative text-center text-[10.5px] font-mono text-white/45 mt-3">An example of one pull request check · <Link href="/demo" className="underline underline-offset-2 text-white/70">scan a sample app yourself</Link></p>
-    </div>
-  );
-}
-
 const TRACE_STEPS = [
   { kind: "source", file: "diagnostics.ts", line: 4, label: "req.query.host", tone: CYAN },
   { kind: "assignment", file: "diagnostics.ts", line: 5, label: "const cmd = `ping -c 1 ${host}`", tone: "#94a3b8" },
@@ -409,7 +334,7 @@ function LanguageMarquee() {
 
 function HeroSection({ evidence }: { evidence: LandingEvidence }) {
   return (
-    <section onPointerMove={heroPointer} className="relative flex flex-col items-center justify-center text-center px-5 pt-[9.5rem] lg:pt-[11.5rem] pb-16 overflow-hidden" style={{ background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${CYAN}16, transparent 58%), ${INK}` }}>
+    <section onPointerMove={heroPointer} className="relative flex flex-col items-center text-center px-5 pt-[8.5rem] lg:pt-[10rem] pb-16 overflow-hidden" style={{ background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${CYAN}16, transparent 58%), ${INK}` }}>
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <div className="mk-blob-1 absolute -top-40 -left-24 w-[30rem] h-[30rem] rounded-full blur-[140px]" style={{ background: CYAN, opacity: 0.16 }} />
         <div className="mk-blob-2 absolute -top-24 -right-24 w-[26rem] h-[26rem] rounded-full blur-[140px]" style={{ background: VIOLET, opacity: 0.14 }} />
@@ -418,47 +343,49 @@ function HeroSection({ evidence }: { evidence: LandingEvidence }) {
         <div className="absolute bottom-0 left-0 right-0 h-52" style={{ background: `linear-gradient(to top, ${INK}, transparent)` }} />
       </div>
 
-      <div className="relative w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-[1.12fr_1fr] gap-12 lg:gap-12 xl:gap-16 items-center">
-        <Reveal className="min-w-0 space-y-6 lg:text-left">
-          <Eyebrow><span className="w-1.5 h-1.5 rounded-full" style={{ background: CYAN, boxShadow: `0 0 8px ${CYAN}` }} />One platform for application security, code provenance and AI governance</Eyebrow>
-          <h1 className="text-[2.6rem] min-[400px]:text-5xl sm:text-6xl lg:text-[3.25rem] xl:text-[3.85rem] font-black text-white tracking-tight leading-[1.05]" style={{ textShadow: "0 4px 40px rgba(0,0,0,0.7)" }}>
-            <Words text="Secure Every Pull Request." /><br />
-            <span className="mk-sheen mk-rise" style={{ display: "inline-block", "--i": 4, backgroundImage: `linear-gradient(90deg, ${CYAN}, #a78bfa, #67e8f9, ${CYAN})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" } as React.CSSProperties}>Establish Trust in Every Release.</span>
-          </h1>
-          <p className="text-lg sm:text-xl text-white/65 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-            Discover vulnerabilities, trace real attack paths across files, detect exposed secrets and govern AI-generated code.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
-            <Link href="/login?mode=signup" className="mk-btn flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm transition-all active:scale-[0.98] text-[#050810]"
-              style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 6px 32px ${CYAN}66` }}
-              onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(-2px)"; el.style.boxShadow = `0 10px 40px ${CYAN}88`; }}
-              onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(0)"; el.style.boxShadow = `0 6px 32px ${CYAN}66`; }}>
-              Try TrustLedger Free <ArrowRightIcon size={15} />
-            </Link>
-            <Link href="/demo" className="flex items-center gap-2 px-6 py-3.5 rounded-xl text-white/80 font-semibold text-sm transition-all border hover:text-white/95"
-              style={{ borderColor: "rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.06)" }}
-              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.32)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.09)"; }}
-              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.18)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.06)"; }}>
-              Watch Product Demo
-            </Link>
-          </div>
-          <p className="text-[12.5px] text-white/50">
-            Measured on {evidence.labelledCases.toLocaleString()} labelled benchmark samples: {(evidence.pooledTpr * 100).toFixed(0)}% of vulnerabilities found, {(evidence.pooledFpr * 100).toFixed(1)}% of safe samples flagged. <Link href="/benchmarks" className="underline underline-offset-2 text-white/75 hover:text-white">See the full report</Link>
-          </p>
-          <ul className="flex flex-wrap justify-center lg:justify-start gap-x-5 gap-y-2 pt-1">
-            {["Free to start — no credit card", "Installs as a GitHub App in ~2 minutes", "No CI changes or config files"].map(t => (
-              <li key={t} className="flex items-center gap-1.5 text-[12.5px] text-white/55">
-                <span style={{ color: EMERALD }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>{t}
-              </li>
-            ))}
-          </ul>
-        </Reveal>
-        <Reveal delay={150} className="min-w-0 w-full max-w-xl mx-auto lg:max-w-none">
-          <PrCheckVisual />
-        </Reveal>
-      </div>
+      <Reveal className="relative w-full max-w-4xl mx-auto space-y-6">
+        <Eyebrow><span className="w-1.5 h-1.5 rounded-full" style={{ background: CYAN, boxShadow: `0 0 8px ${CYAN}` }} />One platform for application security, code provenance and AI governance</Eyebrow>
+        <h1 className="text-[2.7rem] min-[400px]:text-5xl sm:text-6xl lg:text-7xl font-black text-white tracking-tight leading-[1.04]" style={{ textShadow: "0 4px 40px rgba(0,0,0,0.7)" }}>
+          <Words text="Secure Every Pull Request." /><br />
+          <span className="mk-sheen mk-rise mk-underline" style={{ display: "inline-block", "--i": 4, backgroundImage: `linear-gradient(90deg, ${CYAN}, #a78bfa, #67e8f9, ${CYAN})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" } as React.CSSProperties}>Establish Trust in Every Release.</span>
+        </h1>
+        <p className="text-lg sm:text-xl text-white/65 max-w-2xl mx-auto leading-relaxed">
+          Discover vulnerabilities, trace real attack paths across files, detect exposed secrets and govern AI-generated code.
+        </p>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+          <Link href="/login?mode=signup" className="mk-btn flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm transition-all active:scale-[0.98] text-[#050810]"
+            style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 6px 32px ${CYAN}66` }}
+            onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(-2px)"; el.style.boxShadow = `0 10px 40px ${CYAN}88`; }}
+            onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(0)"; el.style.boxShadow = `0 6px 32px ${CYAN}66`; }}>
+            Try TrustLedger Free <ArrowRightIcon size={15} />
+          </Link>
+          <Link href="/demo" className="flex items-center gap-2 px-6 py-3.5 rounded-xl text-white/80 font-semibold text-sm transition-all border hover:text-white/95"
+            style={{ borderColor: "rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.06)" }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.32)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.09)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.18)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.06)"; }}>
+            Watch Product Demo
+          </Link>
+        </div>
+        <p className="text-[12.5px] text-white/50">
+          Measured on {evidence.labelledCases.toLocaleString()} labelled benchmark samples: {(evidence.pooledTpr * 100).toFixed(0)}% of vulnerabilities found, {(evidence.pooledFpr * 100).toFixed(1)}% of safe samples flagged. <Link href="/benchmarks" className="underline underline-offset-2 text-white/75 hover:text-white">See the full report</Link>
+        </p>
+      </Reveal>
 
-      <Reveal delay={320} className="relative mt-20 w-full max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-10 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+      <Reveal delay={200} className="relative mt-14 w-full">
+        <ReleasePath />
+      </Reveal>
+
+      <Reveal delay={260} className="relative mt-10 w-full">
+        <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+          {["Free to start — no credit card", "Installs as a GitHub App in ~2 minutes", "No CI changes or config files"].map(t => (
+            <li key={t} className="flex items-center gap-1.5 text-[12.5px] text-white/55">
+              <span style={{ color: EMERALD }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>{t}
+            </li>
+          ))}
+        </ul>
+      </Reveal>
+
+      <Reveal delay={320} className="relative mt-14 w-full max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-10 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
         {[{ to: LANGUAGES.length, label: "language engines" }, { to: evidence.ruleCount, label: "data-flow rules" }, { to: evidence.cweCount, label: "CWEs mapped" }, { to: 47, label: "AI-detection signals" }, { to: IAC_FORMATS.length, label: "IaC & cloud formats" }, { to: 6, label: "API languages inventoried" }].map(s => (
           <div key={s.label} className="text-center">
             <p className="text-3xl font-black font-mono" style={{ color: "#67e8f9", textShadow: `0 0 24px ${CYAN}88` }}><CountUp to={s.to} /></p>

@@ -702,3 +702,34 @@ details[open] > .mk-answer { animation: mk-answer 0.4s cubic-bezier(0.16, 1, 0.3
   .mk-line-active { background-color: rgba(34, 211, 238, 0.13); }
   .mk-line-active-sink { background-color: rgba(251, 113, 133, 0.16); }
 }
+
+/* ── The Release Path (home hero) ─────────────────────────────────────────────────────────────────────────────────── */
+
+/* The second headline line is underlined by a stroke that draws itself once the words have landed. */
+@keyframes mk-underdraw { from { transform: scaleX(0); } }
+.mk-underline { position: relative; }
+.mk-underline::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -0.1em; height: 3px; border-radius: 3px; transform-origin: left center;
+  background: linear-gradient(90deg, #22d3ee, #a78bfa 60%, rgba(251, 113, 133, 0.0));
+  animation: mk-underdraw 1.2s cubic-bezier(0.16, 1, 0.3, 1) 1.4s backwards;
+}
+
+/* The stage the pull request is in right now breathes in its own colour (--tone). */
+@keyframes mk-stage-pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--tone, rgba(34, 211, 238, 0)); } 50% { box-shadow: 0 0 30px 3px var(--tone, rgba(34, 211, 238, 0.5)); } }
+.mk-stage-active { animation: mk-stage-pulse 1.5s ease-in-out infinite; }
+
+/* A progress bar that fills across the active stage. */
+@keyframes mk-stage-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.mk-stage-fill { transform-origin: left center; animation: mk-stage-fill var(--dur, 1.5s) linear both; }
+
+/* The ring of lettering around the seal turns slowly. */
+@keyframes mk-spin-slow { to { transform: rotate(360deg); } }
+.mk-seal-ring { transform-origin: 50% 50%; animation: mk-spin-slow 22s linear infinite; }
+
+/* A blinking terminal cursor. */
+@keyframes mk-caret { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.mk-caret { animation: mk-caret 1s steps(1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-underline::after, .mk-stage-active, .mk-stage-fill, .mk-seal-ring, .mk-caret { animation: none !important; }
+}
