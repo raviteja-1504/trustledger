@@ -1,6 +1,6 @@
 "use client";
 
-import { createElement, useRef, useState } from "react";
+import { createElement, useRef, useState, type CSSProperties } from "react";
 import { canAnimate, useIsoLayoutEffect } from "./useMotion";
 
 /** "80%" -> { prefix: "", n: 80, suffix: "%" }; "1,204" -> n 1204 with grouping; anything not number-shaped ("—", "Loading…") -> null. */
@@ -26,8 +26,8 @@ const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
  * A number that counts up to its value. The element always holds the real, final text for the server render, for tests, for
  * reduced-motion and for anything that is not number-shaped; the count-up only runs in a browser that allows motion, and ends on the exact text.
  */
-export default function CountUp({ value, duration = 900, className, as = "span" }: {
-  value: string | number; duration?: number; className?: string; as?: string;
+export default function CountUp({ value, duration = 900, className, style, as = "span" }: {
+  value: string | number; duration?: number; className?: string; style?: CSSProperties; as?: string;
 }) {
   const text = String(value);
   const [shown, setShown] = useState(text);
@@ -52,5 +52,5 @@ export default function CountUp({ value, duration = 900, className, as = "span" 
     return () => { cancelAnimationFrame(frame); setShown(text); };
   }, [text, duration]);
 
-  return createElement(as, { className }, shown);
+  return createElement(as, { className, style }, shown);
 }

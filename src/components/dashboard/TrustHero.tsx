@@ -101,6 +101,8 @@ export default function TrustHero({ score, history, demoTotal, loading }: {
     <section aria-label="Trust Score" className="relative overflow-hidden rounded-3xl text-white"
       style={{ background: "radial-gradient(120% 140% at 0% 0%, #312e81 0%, #1e1b4b 38%, #0b1020 100%)" }}>
       <div className="tl-orb absolute pointer-events-none" aria-hidden="true" />
+      <div className="tl-orb2 absolute pointer-events-none" aria-hidden="true" />
+      <div className="tl-pills" aria-hidden="true"><span /><span /><span /></div>
       <div className="absolute inset-0 pointer-events-none opacity-[0.07]"
         style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)", backgroundSize: "28px 28px" }} />
       {/* Score and "Do next" side by side; the six drivers get a full-width row below, so labels fit on one line. */}
@@ -125,6 +127,7 @@ export default function TrustHero({ score, history, demoTotal, loading }: {
 
         {/* Next actions */}
         <div onPointerMove={spotlightMove} className="tl-spot rounded-2xl bg-white/[0.06] ring-1 ring-white/10 p-5 self-start">
+          <span className="tl-shine" aria-hidden="true" />
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-200/70 mb-2.5">Do next</p>
           {unscored ? (
             <p className="text-sm text-white/80 leading-relaxed">

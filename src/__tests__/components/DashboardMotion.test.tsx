@@ -6,7 +6,7 @@ import { act, render, screen } from "@testing-library/react";
 import CountUp, { parseCountable } from "@/components/motion/CountUp";
 import Reveal from "@/components/motion/Reveal";
 import { canAnimate } from "@/components/motion/useMotion";
-import { spotlightMove } from "@/components/motion/spotlight";
+import { spotlightLeave, spotlightMove } from "@/components/motion/spotlight";
 import KpiStrip, { type Kpi } from "@/components/dashboard/KpiStrip";
 
 const realMatchMedia = window.matchMedia;
@@ -127,6 +127,38 @@ describe("Reveal", () => {
     act(() => fire([{ isIntersecting: true }]));
     expect(el.dataset.reveal).toBe("in");
   });
+  it("re-arms when it leaves the screen, so it plays again on the way back", () => {
+    motionOn(false);
+    let fire: (entries: Array<{ isIntersecting: boolean }>) => void = () => {};
+    (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
+      constructor(cb: (e: Array<{ isIntersecting: boolean }>) => void) { fire = cb; }
+      observe() {} disconnect() {} unobserve() {}
+    };
+    const { container } = render(<Reveal>content</Reveal>);
+    const el = container.firstChild as HTMLElement;
+    act(() => fire([{ isIntersecting: true }]));
+    expect(el.dataset.reveal).toBe("in");
+    act(() => fire([{ isIntersecting: false }]));
+    expect(el.dataset.reveal).toBe("pending");
+    act(() => fire([{ isIntersecting: true }]));
+    expect(el.dataset.reveal).toBe("in");
+  });
+  it("with once, plays the first time only and stays shown", () => {
+    motionOn(false);
+    let fire: (entries: Array<{ isIntersecting: boolean }>) => void = () => {};
+    const disconnect = jest.fn();
+    (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
+      constructor(cb: (e: Array<{ isIntersecting: boolean }>) => void) { fire = cb; }
+      observe() {} disconnect = disconnect; unobserve() {}
+    };
+    const { container } = render(<Reveal once>content</Reveal>);
+    const el = container.firstChild as HTMLElement;
+    act(() => fire([{ isIntersecting: true }]));
+    expect(el.dataset.reveal).toBe("in");
+    expect(disconnect).toHaveBeenCalled();
+    act(() => fire([{ isIntersecting: false }]));
+    expect(el.dataset.reveal).toBe("in");
+  });
   it("is never hidden under reduced-motion", () => {
     motionOn(true);
     const { container } = render(<Reveal>content</Reveal>);
@@ -145,6 +177,30 @@ describe("spotlightMove", () => {
     spotlightMove(e);
     expect(e.currentTarget.style.getPropertyValue("--mx")).toBe("50px");
     expect(e.currentTarget.style.getPropertyValue("--my")).toBe("25px");
+  });
+  it("tips a data-tilt card toward the cursor, and flat again when the pointer leaves", () => {
+    motionOn(false);
+    const e = evt("mouse");
+    e.currentTarget.dataset.tilt = "";
+    (e as unknown as { clientX: number }).clientX = 10 + 100;       // the right edge
+    (e as unknown as { clientY: number }).clientY = 20;             // the top edge
+    spotlightMove(e);
+    expect(e.currentTarget.style.getPropertyValue("--ry")).toBe("9.00deg");    // turned toward the right
+    expect(e.currentTarget.style.getPropertyValue("--rx")).toBe("9.00deg");    // tipped toward the top
+    spotlightLeave(e);
+    expect(e.currentTarget.style.getPropertyValue("--rx")).toBe("0deg");
+    expect(e.currentTarget.style.getPropertyValue("--ry")).toBe("0deg");
+  });
+  it("does not tilt a card that did not ask for it, or where motion is off", () => {
+    motionOn(false);
+    const plain = evt("mouse");
+    spotlightMove(plain);
+    expect(plain.currentTarget.style.getPropertyValue("--ry")).toBe("");
+    motionOn(true);
+    const reduced = evt("mouse");
+    reduced.currentTarget.dataset.tilt = "";
+    spotlightMove(reduced);
+    expect(reduced.currentTarget.style.getPropertyValue("--ry")).toBe("");
   });
   it("ignores touch", () => {
     const e = evt("touch");
@@ -178,6 +234,11 @@ describe("KpiStrip with motion", () => {
     (window as unknown as { matchMedia?: unknown }).matchMedia = undefined;
     render(<KpiStrip kpis={kpis} />);
     const links = screen.getAllByRole("link");
-    links.forEach((a, i) => { expect(a.className).toContain("tl-spot"); expect(a.style.getPropertyValue("--i")).toBe(String(i)); });
+    links.forEach((a, i) => {
+      expect(a.className).toContain("tl-spot"); expect(a.className).toContain("tl-tilt");
+      expect(a.dataset.tilt).toBe("");
+      expect(a.style.getPropertyValue("--i")).toBe(String(i));
+      expect(a.querySelector(".tl-shine")).not.toBeNull();
+    });
   });
 });

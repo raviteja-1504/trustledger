@@ -174,7 +174,7 @@ function Row({ i, group }: { i: AttentionItem; group: string }) {
   return (
     <li className="flex flex-col sm:flex-row sm:items-center gap-4 px-6 py-5">
       {/* Count tile */}
-      <div className={`flex sm:flex-col items-center sm:justify-center gap-3 sm:gap-0.5 sm:w-20 sm:h-20 rounded-2xl ring-1 px-4 py-2 sm:p-0 shrink-0 ${s.tile}`}>
+      <div className={`${i.severity === "critical" ? "tl-float-rose" : i.severity === "high" ? "tl-float-amber" : "tl-float"} flex sm:flex-col items-center sm:justify-center gap-3 sm:gap-0.5 sm:w-20 sm:h-20 rounded-2xl ring-1 px-4 py-2 sm:p-0 shrink-0 ${s.tile}`}>
         <span className={`text-2xl sm:text-3xl font-black tabular-nums leading-none ${s.tileText}`}>{i.count}</span>
         <span className={`flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${s.tag}`}>
           <KindIcon kind={i.kind} />{group}
