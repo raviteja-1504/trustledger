@@ -21,27 +21,27 @@ function CustomTooltip({ active, payload, label }: {
     <div
       className="px-4 py-3 text-sm"
       style={{
-        background: "rgba(255,255,255,0.95)",
-        border: "1px solid rgba(226,232,240,0.8)",
+        background: "rgba(8,13,28,0.94)",
+        border: "1px solid rgba(255,255,255,0.14)",
         borderRadius: "16px",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.06)",
+        boxShadow: "0 16px 48px rgba(0,0,0,0.55), 0 0 0 1px rgba(34,211,238,0.08)",
         backdropFilter: "blur(12px)",
       }}
     >
-      <p className="font-bold text-gray-800 mb-2.5 text-xs uppercase tracking-wide">{label}</p>
+      <p className="font-bold text-slate-100 mb-2.5 text-xs uppercase tracking-wide">{label}</p>
       <div className="space-y-1.5">
         {payload.map(p => (
           <div key={p.name} className="flex items-center gap-2.5">
             <div className="w-0.5 h-4 rounded-full shrink-0" style={{ background: p.color }} />
-            <span className="text-xs text-gray-500 w-16">{p.name}</span>
-            <span className="font-black text-gray-900 tabular-nums ml-auto pl-3">{p.value}</span>
+            <span className="text-xs text-slate-400 w-16">{p.name}</span>
+            <span className="font-black text-white tabular-nums ml-auto pl-3">{p.value}</span>
           </div>
         ))}
       </div>
       {total > 0 && (
-        <div className="mt-2.5 pt-2.5 border-t border-gray-100 flex items-center justify-between">
-          <span className="text-xs text-gray-400">Total</span>
-          <span className="text-xs font-black text-gray-700 tabular-nums">{total}</span>
+        <div className="mt-2.5 pt-2.5 border-t border-white/10 flex items-center justify-between">
+          <span className="text-xs text-slate-500">Total</span>
+          <span className="text-xs font-black text-slate-200 tabular-nums">{total}</span>
         </div>
       )}
     </div>
@@ -82,10 +82,10 @@ export default function RiskTrendChart({ data }: { data: TrendPoint[] }) {
           </linearGradient>
         </defs>
 
-        <CartesianGrid strokeDasharray="2 4" stroke="rgba(226,232,240,0.8)" vertical={false} />
+        <CartesianGrid strokeDasharray="2 4" stroke="rgba(255,255,255,0.08)" vertical={false} />
 
         {maxVal > 0 && (
-          <ReferenceLine y={maxVal} stroke="rgba(226,232,240,0.5)" strokeDasharray="4 4" />
+          <ReferenceLine y={maxVal} stroke="rgba(255,255,255,0.16)" strokeDasharray="4 4" />
         )}
 
         <XAxis
@@ -105,7 +105,7 @@ export default function RiskTrendChart({ data }: { data: TrendPoint[] }) {
           allowDecimals={false}
           width={34}
         />
-        <Tooltip content={<CustomTooltip />} cursor={{ stroke: "rgba(99,102,241,0.15)", strokeWidth: 1.5, strokeDasharray: "3 3" }} />
+        <Tooltip content={<CustomTooltip />} cursor={{ stroke: "rgba(255,255,255,0.22)", strokeWidth: 1.5, strokeDasharray: "3 3" }} />
 
         {hasMedium && (
           <Area
@@ -113,7 +113,7 @@ export default function RiskTrendChart({ data }: { data: TrendPoint[] }) {
             stroke="#f59e0b" strokeWidth={1.5}
             fill="url(#gradMedium)"
             dot={false}
-            activeDot={{ r: 4, fill: "#f59e0b", stroke: "white", strokeWidth: 2 }}
+            activeDot={{ r: 4, fill: "#f59e0b", stroke: "#060b18", strokeWidth: 2 }}
           />
         )}
         <Area
@@ -121,14 +121,14 @@ export default function RiskTrendChart({ data }: { data: TrendPoint[] }) {
           stroke="#f97316" strokeWidth={2.5}
           fill="url(#gradHigh)"
           dot={false}
-          activeDot={{ r: 5, fill: "#f97316", stroke: "white", strokeWidth: 2 }}
+          activeDot={{ r: 5, fill: "#f97316", stroke: "#060b18", strokeWidth: 2 }}
         />
         <Area
           type="monotone" dataKey="critical_count" name="CRITICAL"
           stroke="#7c3aed" strokeWidth={2.5}
           fill="url(#gradCritical)"
           dot={false}
-          activeDot={{ r: 5, fill: "#7c3aed", stroke: "white", strokeWidth: 2 }}
+          activeDot={{ r: 5, fill: "#7c3aed", stroke: "#060b18", strokeWidth: 2 }}
         />
       </AreaChart>
     </ResponsiveContainer>

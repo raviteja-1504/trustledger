@@ -62,7 +62,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex flex-col flex-1 overflow-hidden min-w-0">
             <Nav onMobileMenuToggle={() => setMobileNav(v => !v)} mobileNavOpen={mobileNav} />
-            <main id="main-content" className="flex-1 overflow-y-auto px-3 sm:px-5 md:px-6 py-4 sm:py-5" tabIndex={-1} style={{ contain: "layout" }}>
+            <main id="main-content" data-canvas={pathname === "/dashboard" ? "dark" : undefined} className="flex-1 overflow-y-auto px-3 sm:px-5 md:px-6 py-4 sm:py-5" tabIndex={-1} style={{ contain: "layout" }}>
               {children}
             </main>
           </div>

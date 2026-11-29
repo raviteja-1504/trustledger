@@ -93,9 +93,11 @@ function ShortcutsToast({ onClose }: { onClose: () => void }) {
 
 function SectionHeading({ title, sub }: { title: string; sub: string }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1">
-      <h2 className="text-base font-black text-gray-900 tracking-tight">{title}</h2>
-      <p className="text-sm text-gray-400">{sub}</p>
+    <div className="flex items-center gap-3 px-1">
+      <span aria-hidden="true" className="h-px w-6 shrink-0" style={{ background: "linear-gradient(90deg, #22d3ee, transparent)" }} />
+      <h2 className="text-[12.5px] font-black uppercase tracking-[0.18em] text-cyan-300 font-mono shrink-0">{title}</h2>
+      <p className="text-sm text-slate-500 truncate">{sub}</p>
+      <span aria-hidden="true" className="h-px flex-1 min-w-4" style={{ background: "linear-gradient(90deg, rgba(255,255,255,0.12), transparent)" }} />
     </div>
   );
 }
@@ -395,63 +397,69 @@ export default function DashboardPage() {
     : `last ${rangeMode} days`;
   const firstName = profile?.name?.split(" ")[0] ?? null;
 
+  const showAttention = effectiveData ? hasData : loading;
+  const rangeIdx = rangeMode === "custom" ? DAYS_OPTIONS.length : Math.max(0, DAYS_OPTIONS.indexOf(rangeMode as DaysOption));
+  const GLASS = { borderColor: "rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.045)", backdropFilter: "blur(14px)" } as const;
+
   return (
     <AuthGuard>
-      <div className="max-w-[1400px] mx-auto space-y-10 pb-16">
+      <div className="mc max-w-[1500px] mx-auto space-y-8 pb-16">
 
         <PlanBanner />
 
-        {/* ── Header ── */}
-        <header className="tl-aurora animate-fade-up flex flex-wrap items-end justify-between gap-4">
+        {/* ── Command bar ── */}
+        <header className="animate-fade-up flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full ring-1 ring-emerald-200">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-400/10 px-2.5 py-1 rounded-full ring-1 ring-emerald-400/30">
                 <span className="relative flex w-1.5 h-1.5">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full w-1.5 h-1.5 bg-emerald-500" />
+                  <span className="relative inline-flex rounded-full w-1.5 h-1.5 bg-emerald-400" />
                 </span>
                 Live
               </span>
-              <span className="text-xs font-semibold text-gray-500 break-words">{orgLabel}</span>
+              <span className="text-xs font-semibold text-slate-400 break-words">{orgLabel}</span>
               <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ring-1 ${roleColor.bg} ${roleColor.text} ${roleColor.ring}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${roleColor.dot}`} />{ROLE_LABELS[role]}
               </span>
-              <Link href="/settings" className="text-[11px] font-semibold text-gray-500 hover:text-indigo-600">
+              <Link href="/settings" className="text-[11px] font-semibold text-slate-400 hover:text-cyan-300 transition-colors">
                 {/policy/i.test(policyName) ? policyName : `${policyName} policy`}
               </Link>
             </div>
-            <h1 className="tl-title mt-1.5 text-2xl font-black tracking-tight">{greeting(firstName)}</h1>
-            <p className="text-sm text-gray-500 mt-0.5">
+            <h1 className="mc-title mt-2 text-3xl sm:text-4xl font-black tracking-tight leading-tight">{greeting(firstName)}</h1>
+            <p className="text-sm text-slate-400 mt-1">
               {isDeveloperView ? "Your pull requests" : "Code governance across your organisation"} · {periodLabel}
-              {refreshAgo && <span className="text-gray-400"> · updated {refreshAgo}</span>}
+              {refreshAgo && <span className="text-slate-500"> · updated {refreshAgo}</span>}
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-0.5 bg-gray-100 p-1 rounded-xl" role="group" aria-label="Period">
+            <div className="relative grid grid-cols-4 p-1 rounded-xl border" style={GLASS} role="group" aria-label="Period">
+              <span className="absolute top-1 bottom-1 left-1 rounded-lg transition-transform duration-300 ease-out pointer-events-none" aria-hidden="true"
+                style={{ width: "calc((100% - 0.5rem) / 4)", transform: `translateX(${rangeIdx * 100}%)`, background: "linear-gradient(135deg, rgba(34,211,238,0.30), rgba(167,139,250,0.30))", boxShadow: "0 0 20px rgba(34,211,238,0.28), inset 0 0 0 1px rgba(255,255,255,0.16)" }} />
               {DAYS_OPTIONS.map(d => (
                 <button key={d} onClick={() => { setDays(d); setRangeMode(d); }} aria-pressed={rangeMode === d}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${rangeMode === d ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}>
+                  className="relative z-10 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors" style={{ color: rangeMode === d ? "#fff" : "#94a3b8" }}>
                   {d}d
                 </button>
               ))}
               <button onClick={() => { setRangeMode("custom"); setPendingStart(""); setPendingEnd(""); }} aria-pressed={rangeMode === "custom"}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${rangeMode === "custom" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}>
+                className="relative z-10 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors" style={{ color: rangeMode === "custom" ? "#fff" : "#94a3b8" }}>
                 Custom
               </button>
             </div>
             <button onClick={refresh} disabled={refreshing} aria-label="Refresh data" title="Refresh"
-              className="w-9 h-9 flex items-center justify-center text-gray-500 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 disabled:opacity-50 shadow-sm">
+              className="w-10 h-10 flex items-center justify-center text-slate-300 border rounded-xl hover:text-white hover:border-cyan-300/40 disabled:opacity-50 transition-colors" style={GLASS}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={refreshing ? "animate-spin" : ""}>
                 <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
               </svg>
             </button>
             <button onClick={() => setShowShortcuts(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"
-              className="hidden lg:flex w-9 h-9 items-center justify-center text-gray-400 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 shadow-sm">
+              className="hidden lg:flex w-10 h-10 items-center justify-center text-slate-400 border rounded-xl hover:text-white hover:border-cyan-300/40 transition-colors" style={GLASS}>
               <KeyboardIcon />
             </button>
             {SHOW_NEW_SCAN && <RoleGate requires="canScan">
               <button onClick={() => setScanPanelOpen(true)} title="New scan (N)"
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-sm shadow-indigo-200">
+                className="flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-sm shadow-indigo-200">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 New scan
               </button>
@@ -460,20 +468,20 @@ export default function DashboardPage() {
         </header>
 
         {rangeMode === "custom" && (
-          <div className="flex flex-wrap items-center gap-3 bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-sm">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Custom range</span>
-            <label className="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider">From
+          <div className="flex flex-wrap items-center gap-3 border rounded-xl px-4 py-3" style={GLASS}>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Custom range</span>
+            <label className="flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider">From
               <input type="date" value={pendingStart} onChange={e => setPendingStart(e.target.value)}
-                className="text-sm text-gray-700 border border-gray-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                className="text-sm border rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-cyan-400/50" />
             </label>
-            <label className="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider">To
+            <label className="flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider">To
               <input type="date" value={pendingEnd} onChange={e => setPendingEnd(e.target.value)}
-                className="text-sm text-gray-700 border border-gray-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                className="text-sm border rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-cyan-400/50" />
             </label>
             <div className="flex items-center gap-2 ml-auto">
               <button disabled={!pendingStart || !pendingEnd} onClick={() => { setStartDate(pendingStart); setEndDate(pendingEnd); }}
                 className="px-4 py-1.5 text-sm font-bold bg-indigo-600 text-white rounded-lg disabled:opacity-40 hover:bg-indigo-700">Apply</button>
-              <button onClick={() => { setRangeMode(90); setDays(90); }} className="px-3 py-1.5 text-sm font-semibold text-gray-400 hover:text-gray-600">Cancel</button>
+              <button onClick={() => { setRangeMode(90); setDays(90); }} className="px-3 py-1.5 text-sm font-semibold text-slate-400 hover:text-white">Cancel</button>
             </div>
           </div>
         )}
@@ -494,15 +502,15 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* ── 0. Needs attention: what needs action now, first ── */}
-        {(effectiveData ? hasData : loading) && (
+        {/* ── 1. What needs action now, first ── */}
+        {showAttention && (
           <div className="animate-fade-up">
             {/* "All clear" only once open secrets are known too (no org → nothing to wait for). */}
             <NeedsAttention items={attention} ready={!!effectiveData && (secretCounts !== null || !profile?.org_id)} />
           </div>
         )}
 
-        {/* ── 1. Headline numbers ── */}
+        {/* ── 2. Headline numbers ── */}
         {effectiveData && hasData && (
           <Reveal className="space-y-4">
             <SectionHeading title="At a glance" sub="Each number links to where it's handled" />
@@ -510,7 +518,7 @@ export default function DashboardPage() {
           </Reveal>
         )}
 
-        {/* ── 2. Trust Score ── */}
+        {/* ── 3. Trust Score ── */}
         <div className="animate-fade-up">
           <TrustHero
             score={trust && trust !== "unavailable" ? trust.score : null}
@@ -521,7 +529,7 @@ export default function DashboardPage() {
 
         {loading && !effectiveData && (
           <div className="space-y-8" role="status" aria-label="Loading dashboard">
-            <p className="flex items-center gap-2 text-sm font-semibold text-indigo-600"><Spinner size={16} /> Loading your dashboard…</p>
+            <p className="flex items-center gap-2 text-sm font-semibold text-cyan-300"><Spinner size={16} /> Loading your dashboard…</p>
             <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-5">
               {[0, 1, 2, 3, 4, 5].map(i => <div key={i} className="h-[150px] rounded-2xl bg-white border border-gray-100 animate-pulse" />)}
             </div>
@@ -537,9 +545,9 @@ export default function DashboardPage() {
             {/* ── 3. Risk + review queue ── */}
             <Reveal className="space-y-4">
               <SectionHeading title="Risk & review" sub={`What was flagged ${periodLabel}, and what's waiting for a reviewer`} />
-              <div className="space-y-6">
-                <RiskPanel data={effectiveData} periodLabel={periodLabel} />
-                <ReviewQueue items={queue} canAttestRisk={canAttestRisk} />
+              <div className="grid grid-cols-1 2xl:grid-cols-12 gap-6 items-start">
+                <div className="2xl:col-span-8 min-w-0"><RiskPanel data={effectiveData} periodLabel={periodLabel} /></div>
+                <div className="2xl:col-span-4 min-w-0"><ReviewQueue items={queue} canAttestRisk={canAttestRisk} /></div>
               </div>
             </Reveal>
 
@@ -556,9 +564,9 @@ export default function DashboardPage() {
             {/* ── 5. Repositories + activity ── */}
             <Reveal className="space-y-4">
               <SectionHeading title="Repositories & activity" sub="Where risk sits, and what changed recently" />
-              <div className="space-y-6">
-                <RepoTable rows={repoRows} onExport={permissions.canExportData ? exportCSV : undefined} />
-                <ActivityList events={displayActivity} />
+              <div className="grid grid-cols-1 2xl:grid-cols-12 gap-6 items-start">
+                <div className="2xl:col-span-8 min-w-0"><RepoTable rows={repoRows} onExport={permissions.canExportData ? exportCSV : undefined} /></div>
+                <div className="2xl:col-span-4 min-w-0"><ActivityList events={displayActivity} /></div>
               </div>
             </Reveal>
           </>

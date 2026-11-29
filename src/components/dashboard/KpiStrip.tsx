@@ -23,11 +23,11 @@ export interface Kpi {
   progress?: number;
 }
 
-const TONE: Record<KpiTone, { bar: string; value: string; icon: string; glow: string; status: string; label: string }> = {
-  good:    { bar: "bg-emerald-500", value: "text-gray-900", icon: "bg-emerald-50 text-emerald-600 ring-emerald-100", glow: "from-emerald-400/70", status: "text-emerald-700 bg-emerald-50", label: "On track" },
-  warn:    { bar: "bg-amber-400",   value: "text-gray-900", icon: "bg-amber-50 text-amber-600 ring-amber-100",       glow: "from-amber-400/80",   status: "text-amber-700 bg-amber-50",     label: "Needs work" },
-  bad:     { bar: "bg-rose-500",    value: "text-rose-600", icon: "bg-rose-50 text-rose-600 ring-rose-100",          glow: "from-rose-500/80",    status: "text-rose-700 bg-rose-50",       label: "Act now" },
-  neutral: { bar: "bg-indigo-500",  value: "text-gray-900", icon: "bg-indigo-50 text-indigo-600 ring-indigo-100",    glow: "from-indigo-300/60",  status: "text-gray-500 bg-gray-50",       label: "No data" },
+const TONE: Record<KpiTone, { bar: string; value: string; icon: string; glow: string; status: string; label: string; neon: string }> = {
+  good:    { bar: "bg-emerald-400", value: "text-emerald-300", icon: "bg-emerald-400/10 text-emerald-300 ring-emerald-400/30", glow: "from-emerald-400",  status: "text-emerald-300 bg-emerald-400/10", label: "On track",   neon: "rgba(52,211,153,0.45)" },
+  warn:    { bar: "bg-amber-400",   value: "text-amber-300",   icon: "bg-amber-400/10 text-amber-300 ring-amber-400/30",       glow: "from-amber-400",    status: "text-amber-300 bg-amber-400/10",     label: "Needs work", neon: "rgba(251,191,36,0.45)" },
+  bad:     { bar: "bg-rose-400",    value: "text-rose-300",    icon: "bg-rose-400/10 text-rose-300 ring-rose-400/30",          glow: "from-rose-400",     status: "text-rose-300 bg-rose-400/10",       label: "Act now",    neon: "rgba(251,113,133,0.5)" },
+  neutral: { bar: "bg-indigo-400",  value: "text-slate-200",   icon: "bg-white/5 text-slate-300 ring-white/15",                glow: "from-slate-400",    status: "text-slate-400 bg-white/5",          label: "No data",    neon: "rgba(148,163,184,0.25)" },
 };
 
 function KpiIcon({ k }: { k: string }) {
@@ -102,23 +102,24 @@ function KpiCard({ k, index }: { k: Kpi; index: number }) {
   const ref = useRef<HTMLAnchorElement>(null);
   useReveal(ref);
   return (
-    <Link ref={ref} href={k.href} onPointerMove={spotlightMove} onPointerLeave={spotlightLeave} data-tilt="" style={stagger(index)}
-      className="tl-spot tl-tilt group relative overflow-hidden bg-white rounded-2xl border border-gray-100 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:shadow-2xl hover:shadow-indigo-500/20 hover:border-indigo-100">
+    <Link ref={ref} href={k.href} onPointerMove={spotlightMove} onPointerLeave={spotlightLeave} data-tilt=""
+            className="tl-spot tl-tilt group relative overflow-hidden rounded-2xl border p-5 hover:border-white/25"
+      style={{ ...stagger(index), borderColor: "rgba(255,255,255,0.1)", background: `radial-gradient(120% 90% at 100% 0%, ${t.neon.replace(/[\d.]+\)$/, "0.10)")}, transparent 60%), rgba(255,255,255,0.04)`, boxShadow: "0 1px 0 rgba(255,255,255,0.05) inset, 0 18px 40px rgba(0,0,0,0.3)", backdropFilter: "blur(14px)" }}>
       <span className="tl-shine" aria-hidden="true" />
-      <span className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${t.glow} to-transparent`} aria-hidden="true" />
+      <span className={`absolute inset-x-0 top-0 h-px bg-gradient-to-r ${t.glow} via-transparent to-transparent`} aria-hidden="true" />
       <div className="relative z-[2] flex items-start justify-between gap-2">
         <span className={`w-9 h-9 rounded-xl ring-1 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${t.icon}`}><KpiIcon k={k.key} /></span>
         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${t.status}`}>{t.label}</span>
       </div>
-      <p className="relative z-[2] mt-4 text-[11px] font-semibold uppercase tracking-wide text-gray-500 leading-snug">{k.label}</p>
+      <p className="relative z-[2] mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400 leading-snug">{k.label}</p>
       <CountUp as="p" value={k.value} duration={1300} style={stagger(index)} className={`tl-numpop relative z-[2] mt-1 text-3xl leading-none font-black tabular-nums tracking-tight ${t.value}`} />
       {k.progress != null && (
         <div className="relative z-[2] mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden">
           <div className={`tl-grow h-full rounded-full ${t.bar}`} style={{ width: `${Math.round(Math.max(0, Math.min(1, k.progress)) * 100)}%`, ...stagger(index) }} />
         </div>
       )}
-      <p className="relative z-[2] mt-2.5 pr-4 text-[11px] text-gray-500 leading-snug">{k.sub}</p>
-      <span className="absolute bottom-4 right-4 z-[2] text-gray-300 transition-all duration-300 group-hover:text-indigo-500 group-hover:translate-x-1" aria-hidden="true">→</span>
+      <p className="relative z-[2] mt-2.5 pr-4 text-[11px] text-slate-400 leading-snug">{k.sub}</p>
+      <span className="absolute bottom-4 right-4 z-[2] text-slate-500 transition-all duration-300 group-hover:text-cyan-300 group-hover:translate-x-1" aria-hidden="true">→</span>
     </Link>
   );
 }
