@@ -51,7 +51,7 @@ import {
 } from "./taint/taintCore";
 import { sourceNames } from "./taint/models/sources";
 import { sinkModelFor } from "./taint/models/sinks";
-import { sanitizerClears, NUMERIC_CLEARS } from "./taint/sanitizers";
+import { sanitizerClears, NUMERIC_CLEARS, CLASS_NAME } from "./taint/sanitizers";
 import { propagatorNames } from "./taint/models/propagators";
 import { evalConstExpr, type ConstVal } from "./taint/constEval";
 import { authzVerdict, classifyGuardName, isOwnerField, type AuthzKind } from "./taint/principal";
@@ -1226,7 +1226,9 @@ function walkPrimaryChain(
       // re-tainted by one of those in this same call. Still reports the call
       // (onCall) for sink-matching/seeding consistency, but skips every
       // taint-increasing branch below.
-      const clears = sanitizerClears("java", calleeName || tail, args.map(a => tokensText(a))) ?? (ctx.htmlEscapers.has(tail) ? classOf("xss") : null);
+      // `x.getClass().getName()` / `Foo.class.getName()`: the class's name, an identifier (a bare `getName()` is not -- it may be a user's name)
+      const classNameCall = tail === "getName" && /(?:getClass\s*\(\s*\)|\.\s*class)\s*\.\s*getName\s*\(/.test(tokensText(primary));
+      const clears = (classNameCall ? CLASS_NAME : null) ?? sanitizerClears("java", calleeName || tail, args.map(a => tokensText(a))) ?? (ctx.htmlEscapers.has(tail) ? classOf("xss") : null);
       if (clears !== null) {
         chainTaint = applyClears(chainTaintBefore | anyArgMask, clears);
         onCall?.({ calleeName, tail, rootVar, args, chainTaintBefore, node: suffix, isNewURL, isNewOf: isNewExprOf, receiverName: receiverOf(), prefix });

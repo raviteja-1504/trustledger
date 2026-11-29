@@ -40,6 +40,9 @@ export function zodSchemaClears(chainText: string): number {
   return /^z\./.test(chainText) && ZOD_CONFINING.test(chainText) ? NUMERIC : 0;
 }
 
+/** What a class's name clears: markup and line breaks (XSS, header / log injection). Not SQL or paths: a name is not proven safe there. */
+export const CLASS_NAME: number = C.XSS | C.HEADER;
+
 const TABLES: Record<SanitizerLang, Table> = {
   js: {
     exact: {
@@ -108,6 +111,8 @@ const TABLES: Record<SanitizerLang, Table> = {
       escapeHtml4: XSS, escapeHtml3: XSS, htmlEscape: XSS, escapeXml10: XSS, escapeXml11: XSS,
       encodeForSQL: C.SQL, encodeForOS: C.CMD, encodeForLDAP: C.LDAP, encodeForXPath: C.XPATH,
       parseInt: NUMERIC, parseLong: NUMERIC, parseDouble: NUMERIC, parseBoolean: NUMERIC,
+      // A class's own name is an identifier: it cannot hold markup or a line break, whatever object (even a deserialized one) it came from.
+      getSimpleName: CLASS_NAME, getCanonicalName: CLASS_NAME, getTypeName: CLASS_NAME, getPackageName: CLASS_NAME,
     },
   },
   cs: {
