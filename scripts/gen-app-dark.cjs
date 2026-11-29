@@ -17,7 +17,7 @@ const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "src/app/appDark.generated.css");
 
 const SCOPE = 'body:has(#main-content[data-canvas="dark"])';
-const NOT_PAPER = ":not([data-paper]):not([data-paper] *)";
+const NOT_PAPER = ":not([data-paper]):not([data-paper] *):not([data-dark]):not([data-dark] *)";   // documents stay white; panels that are dark by design (code viewers, the review dialog) keep their own colours
 const CANVAS = "#060b18";
 
 const NEUTRALS = ["gray", "slate", "zinc", "neutral", "stone"];

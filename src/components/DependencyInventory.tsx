@@ -384,7 +384,7 @@ export default function DependencyInventory() {
                           {copied === mgr ? "Copied ✓" : "Copy"}
                         </button>
                       </div>
-                      <pre className="bg-gray-900 rounded-xl px-4 py-3 text-xs text-emerald-400 font-mono overflow-x-auto whitespace-pre-wrap">{combined}</pre>
+                      <pre data-dark="" className="bg-gray-900 rounded-xl px-4 py-3 text-xs text-emerald-400 font-mono overflow-x-auto whitespace-pre-wrap">{combined}</pre>
                     </div>
                   );
                 })}
@@ -739,7 +739,7 @@ export default function DependencyInventory() {
                             {copied === `fix-${dep.id}` ? "Copied ✓" : "Copy"}
                           </button>
                         </div>
-                        <div className="bg-gray-900 rounded-xl px-4 py-3">
+                        <div data-dark="" className="bg-gray-900 rounded-xl px-4 py-3">
                           <code className="text-xs text-emerald-400 font-mono">{dep.fix}</code>
                         </div>
                       </div>

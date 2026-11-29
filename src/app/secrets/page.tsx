@@ -400,7 +400,7 @@ export default function SecretsPage() {
                             {/* Masked value */}
                             <div>
                               <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Detected Pattern</p>
-                              <div className="bg-gray-900 rounded-xl px-4 py-3 font-mono text-xs">
+                              <div data-dark="" className="bg-gray-900 rounded-xl px-4 py-3 font-mono text-xs">
                                 <p className="text-gray-500 mb-1">
                                   <span className="text-gray-600 select-none">
                                     {f.file_path}{f.line_number != null ? `:${f.line_number}` : ""}

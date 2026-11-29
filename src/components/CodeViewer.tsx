@@ -212,7 +212,7 @@ export default function CodeViewer({ code, language = "python", filename, indica
   const canStep = securityLines.length > 1 || (securityLines.length > 0 && !!onEdge);
 
   return (
-    <div ref={wrapRef} tabIndex={0} onKeyDown={onKeyDown} aria-keyshortcuts="n p"
+    <div ref={wrapRef} data-dark="" tabIndex={0} onKeyDown={onKeyDown} aria-keyshortcuts="n p"
       className="rounded-xl overflow-hidden border border-slate-700/60 text-xs font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60">
       {(filename || securityLines.length > 0) && (
         <div className="bg-slate-800 border-b border-slate-700">

@@ -82,7 +82,7 @@ export default function FlaggedFilesReview({ files, initialFile, describe, isSec
   const dir = file.file_path.includes("/") ? file.file_path.split("/").slice(0, -1).join("/") + "/" : "";
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Review flagged files" className="fixed inset-0 z-[60] flex flex-col bg-slate-950 text-slate-100">
+    <div role="dialog" data-dark="" aria-modal="true" aria-label="Review flagged files" className="fixed inset-0 z-[60] flex flex-col bg-slate-950 text-slate-100">
       {/* Header */}
       <div className="shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/10 bg-slate-900 px-4 py-2.5">
         <Tip tip={ACTION_TIP.closeReview} side="bottom">

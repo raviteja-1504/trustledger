@@ -1820,7 +1820,7 @@ function PRDetailContent() {
                   </h1>
                   <div className="flex items-center gap-2.5 mt-2 flex-wrap">
                     <Tip tip={OVERALL_TIP.commit}>
-                      <span tabIndex={0} className="cursor-help font-mono text-xs text-slate-400 bg-slate-800/70 px-2.5 py-1 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{scan.commit_sha.slice(0, 8)}</span>
+                      <span data-dark="" tabIndex={0} className="cursor-help font-mono text-xs text-slate-400 bg-slate-800/70 px-2.5 py-1 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{scan.commit_sha.slice(0, 8)}</span>
                     </Tip>
                     <Tip tip={OVERALL_TIP.risk} title={`Overall: ${scan.overall_risk}`}>
                       <span tabIndex={0} className="cursor-help focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-full"><RiskBadge level={scan.overall_risk} /></span>

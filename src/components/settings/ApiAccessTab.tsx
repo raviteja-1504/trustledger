@@ -111,7 +111,7 @@ export function ApiAccessTab() {
           </div>
         </div>
         <p className="text-[11px] font-semibold text-gray-500 pt-1">Use it like this</p>
-        <pre className="text-[11px] leading-relaxed bg-gray-900 text-gray-100 rounded-xl p-3 overflow-x-auto"><code>{`curl -X POST ${origin}/api/scans \\
+        <pre data-dark="" className="text-[11px] leading-relaxed bg-gray-900 text-gray-100 rounded-xl p-3 overflow-x-auto"><code>{`curl -X POST ${origin}/api/scans \\
   -H "X-TrustLedger-Key: <your key>" \\
   -H "Content-Type: application/json" \\
   -d '{"repo":"acme/api","pr_number":482,"commit_sha":"<sha>","files":[{"path":"src/app.ts","content":"..."}]}'`}</code></pre>

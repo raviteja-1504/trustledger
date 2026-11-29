@@ -55,7 +55,7 @@ function Ring({ total, color }: { total: number | null; color: string }) {
       <circle className="tl-ring-draw" cx="66" cy="66" r={r} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round"
         strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 66 66)" style={{ transition: "stroke-dasharray 0.8s ease" }} />
       <text x="66" y="64" textAnchor="middle" fill="#fff" fontSize="32" fontWeight="900" style={{ fontVariantNumeric: "tabular-nums" }}><CountUp as="tspan" value={total ?? "—"} duration={1300} /></text>
-      <text x="66" y="84" textAnchor="middle" fill="rgba(255,255,255,0.06)" fontSize="11" fontWeight="600">of 1000</text>
+      <text x="66" y="84" textAnchor="middle" fill="rgba(255,255,255,0.45)" fontSize="11" fontWeight="600">of 1000</text>
     </svg>
   );
 }

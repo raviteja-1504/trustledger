@@ -74,7 +74,7 @@ export default function StatusBar() {
       style={{
         background: "rgba(10,15,30,0.98)",
         borderTop: "1px solid rgba(255,255,255,0.05)",
-        color: "rgba(255,255,255,0.06)",
+        color: "rgba(255,255,255,0.62)",
       }}
     >
       {/* Left — API status + current page */}
@@ -85,30 +85,30 @@ export default function StatusBar() {
             apiStatus === "offline"  ? "bg-rose-400" :
                                        "bg-amber-400 animate-pulse"
           }`} />
-          <span role="status" style={{ color: apiStatus==="online" ? "rgba(52,211,153,0.7)" : apiStatus==="offline" ? "rgba(248,113,113,0.7)" : "rgba(251,191,36,0.7)" }}>
+          <span role="status" style={{ color: apiStatus==="online" ? "rgba(52,211,153,0.95)" : apiStatus==="offline" ? "rgba(248,113,113,0.95)" : "rgba(251,191,36,0.95)" }}>
             {LABEL[apiStatus]}
           </span>
           {lastCheck && refreshAgo && (
-            <span className="opacity-50">· checked {refreshAgo}</span>
+            <span className="opacity-80">· checked {refreshAgo}</span>
           )}
         </span>
 
-        <span className="opacity-30">|</span>
+        <span className="opacity-50">|</span>
 
         {/* Breadcrumb path */}
-        <span className="font-mono opacity-50">
+        <span className="font-mono opacity-80">
           {pathname.split("/").filter(Boolean).join(" › ") || "dashboard"}
         </span>
       </div>
 
       {/* Right — version, time */}
       <div className="flex items-center gap-3">
-        <span className="opacity-40">TrustLedger {VERSION}</span>
-        <span className="opacity-30">|</span>
-        <span className="font-mono tabular-nums opacity-50">{timeStr}</span>
+        <span className="opacity-70">TrustLedger {VERSION}</span>
+        <span className="opacity-50">|</span>
+        <span className="font-mono tabular-nums opacity-80">{timeStr}</span>
         <a
           href="/security"
-          className="opacity-30 hover:opacity-60 transition-opacity"
+          className="opacity-60 hover:opacity-90 transition-opacity"
           title="Report an issue">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>

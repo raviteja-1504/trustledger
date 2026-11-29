@@ -569,7 +569,7 @@ function IntegrationsTab({ policy, setPolicy }: {
           </a>
         </div>
         <div className="px-5 pb-4">
-          <div className="bg-gray-900 rounded-xl px-4 py-3 font-mono text-xs">
+          <div data-dark="" className="bg-gray-900 rounded-xl px-4 py-3 font-mono text-xs">
             <div className="flex items-center gap-2 mb-2">
               <span className="text-gray-500">#</span>
               <span className="text-gray-400">GitHub PR status check example</span>
@@ -992,7 +992,7 @@ function NotificationsTab({ policy, setPolicy }: {
         </div>
         <div className="p-5">
           <div className="border border-gray-200 rounded-xl overflow-hidden">
-            <div className="bg-gray-900 px-5 py-3 flex items-center gap-3">
+            <div data-dark="" className="bg-gray-900 px-5 py-3 flex items-center gap-3">
               <div className="w-6 h-6 rounded-lg bg-indigo-500 flex items-center justify-center">
                 <ShieldIcon size={12} />
               </div>

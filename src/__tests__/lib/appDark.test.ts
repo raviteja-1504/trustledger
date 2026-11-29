@@ -109,6 +109,23 @@ describe("what must stay as it is", () => {
   });
 });
 
+describe("text stays readable", () => {
+  it("no text, icon or SVG colour is a near-invisible white (a colour pass once flattened these to 6%)", () => {
+    const bad: string[] = [];
+    for (const f of [...gen.appFiles(), path.join(ROOT, "src/components/Sidebar.tsx")]) {
+      fs.readFileSync(f, "utf8").split("\n").forEach((ln, i) => {
+        if (/(?:\bcolor\s*:\s*|<text\b[^>]*\bfill=)\{?["'`]rgba\(255,\s*255,\s*255,\s*0?\.(?:0\d*|1)\)/.test(ln)) bad.push(`${path.relative(ROOT, f)}:${i + 1}`);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+  it("panels that are dark by design opt out of the remap, so their light text is not darkened", () => {
+    expect(read("src/components/CodeViewer.tsx")).toMatch(/data-dark=""/);
+    expect(read("src/components/FlaggedFilesReview.tsx")).toMatch(/data-dark=""/);
+    expect(COMMITTED).toContain(":not([data-dark]):not([data-dark] *)");
+  });
+});
+
 describe("no light colour is hard-coded inline in the signed-in app", () => {
   // A light background or border written as a literal cannot be remapped by a class rule, so it must not be written. (Documents marked data-paper are the exception.)
   const prop = /(?:background|backgroundColor|borderColor|border|borderTop|borderBottom|borderLeft|borderRight)\s*:\s*["'`]([^"'`]*)["'`]/g;

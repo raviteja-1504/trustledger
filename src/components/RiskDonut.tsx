@@ -18,7 +18,7 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: { name
   return (
     <div className="px-3 py-2 text-xs font-semibold"
       style={{
-        background: "rgba(255,255,255,0.06)",
+        background: "rgba(255,255,255,0.95)",
         border: "1px solid rgba(59,130,246,0.14)",
         borderRadius: "12px",
         boxShadow: "0 4px 16px rgba(0,0,0,0.10)",

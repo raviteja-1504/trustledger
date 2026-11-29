@@ -172,7 +172,7 @@ export default function ScanStatusPanel({
   return (
     <div className="mt-4 space-y-2.5">
       {health && health.status !== "complete" && (
-        <div className={`rounded-xl border px-4 py-2.5 ${health.status === "degraded" ? "border-amber-700/50 bg-amber-950/40" : "border-slate-700/60 bg-slate-800/40"}`}>
+        <div data-dark="" className={`rounded-xl border px-4 py-2.5 ${health.status === "degraded" ? "border-amber-700/50 bg-amber-950/40" : "border-slate-700/60 bg-slate-800/40"}`}>
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <p className={`text-xs leading-relaxed min-w-0 ${health.status === "degraded" ? "text-amber-200" : "text-slate-300"}`}>
               <button type="button" onClick={() => {
@@ -361,7 +361,7 @@ export default function ScanStatusPanel({
           <p className="text-[11px] text-slate-400">Your browser blocked the clipboard. Select the text below and copy it.</p>
           <label htmlFor={`summary-${scanId}`} className="sr-only">Security summary</label>
           <textarea id={`summary-${scanId}`} readOnly value={summaryMarkdown} rows={8} onFocus={e => e.currentTarget.select()}
-            className="w-full rounded-lg bg-slate-950/60 ring-1 ring-white/10 px-2.5 py-1.5 font-mono text-[11px] text-slate-100" />
+            data-dark="" className="w-full rounded-lg bg-slate-950/60 ring-1 ring-white/10 px-2.5 py-1.5 font-mono text-[11px] text-slate-100" />
         </div>
       )}
 

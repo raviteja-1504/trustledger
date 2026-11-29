@@ -126,11 +126,11 @@ export function FindingTriagePanel({ ind, filePath }: { ind: FileIndicator; file
       <label htmlFor={`${idBase}-reason`} className="block text-[11px] text-slate-400">Reason</label>
       <textarea id={`${idBase}-reason`} value={reason} onChange={e => setReason(e.target.value)} rows={2} maxLength={2000}
         placeholder={status === "accepted" ? "e.g. Internal admin tool, only reachable from the VPN" : "e.g. The value is an enum validated by the router"}
-        className="w-full rounded-lg bg-slate-950/60 ring-1 ring-white/10 px-2.5 py-1.5 text-[12px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-400/50" />
+        data-dark="" className="w-full rounded-lg bg-slate-950/60 ring-1 ring-white/10 px-2.5 py-1.5 text-[12px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-400/50" />
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={`${idBase}-expiry`} className="text-[11px] text-slate-400">Expires</label>
         <select id={`${idBase}-expiry`} value={expiry ?? ""} onChange={e => setExpiry(e.target.value ? Number(e.target.value) : null)}
-          className="rounded-lg bg-slate-950/60 ring-1 ring-white/10 px-2 py-1 text-[11px] text-slate-100">
+          data-dark="" className="rounded-lg bg-slate-950/60 ring-1 ring-white/10 px-2 py-1 text-[11px] text-slate-100">
           {EXPIRY_CHOICES.map(c => <option key={c.label} value={c.days ?? ""}>{c.label}</option>)}
         </select>
         <span className="flex-1" />

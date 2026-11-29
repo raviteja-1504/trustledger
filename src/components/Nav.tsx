@@ -150,7 +150,7 @@ function NotificationDropdown({ onClose, notifications, unread, markRead, markAl
         background: "rgba(255,255,255,0.06)",
         backdropFilter: "blur(20px) saturate(180%)",
         WebkitBackdropFilter: "blur(20px) saturate(180%)",
-        border: "1px solid rgba(59,130,246,0.14)",
+        border: "1px solid rgba(255,255,255,0.1)",
         boxShadow: "0 8px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)",
       }}
     >
@@ -206,7 +206,7 @@ function NotificationDropdown({ onClose, notifications, unread, markRead, markAl
 
       {/* Footer */}
         <div className="px-4 py-2.5 border-t border-gray-100 flex items-center justify-between"
-          style={{ background: "rgba(59,130,246,0.14)" }}>
+          style={{ background: "rgba(255,255,255,0.05)" }}>
           <Link href="/notifications" className="text-[10px] text-indigo-500 hover:text-indigo-700 font-semibold transition-colors">
             View all →
           </Link>
@@ -246,7 +246,7 @@ function BellButton() {
           background: open ? "rgba(59,130,246,0.14)" : "transparent",
         }}
         onMouseEnter={e => {
-          if (!open) (e.currentTarget as HTMLElement).style.background = "rgba(59,130,246,0.14)";
+          if (!open) (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.06)";
           (e.currentTarget as HTMLElement).style.color = "#6366f1";
         }}
         onMouseLeave={e => {
@@ -407,8 +407,8 @@ export default function Nav({
         background: "rgba(255,255,255,0.06)",
         backdropFilter: "blur(12px) saturate(150%)",
         WebkitBackdropFilter: "blur(12px) saturate(150%)",
-        borderBottom: "1px solid rgba(59,130,246,0.14)",
-        boxShadow: "0 1px 0 rgba(255,255,255,0.06), 0 1px 6px rgba(0,0,0,0.04)",
+        borderBottom: "1px solid rgba(255,255,255,0.08)",
+        boxShadow: "0 1px 0 rgba(255,255,255,0.06), 0 1px 6px rgba(0,0,0,0.3)",
       }}
     >
       {/* Mobile menu button */}
