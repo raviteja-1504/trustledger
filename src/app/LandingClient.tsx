@@ -9,6 +9,7 @@ import { LANGUAGE_ENGINES, type LanguageEngine } from "@/lib/publicCoverage";
 import { SiteNav, SiteFooter } from "@/components/marketing/Site";
 import { EarlyAccessBanner } from "@/components/marketing/EarlyAccessBanner";
 import { IAC_FORMATS } from "@/lib/siteContent";
+import { spotlightLeave, spotlightMove } from "@/components/motion/spotlight";
 
 /** Figures computed server-side (app/page.tsx) from the published benchmark report and the engine registries. */
 export interface LandingEvidence {
@@ -255,9 +256,14 @@ const PR_FILES = [
 
 function PrCheckVisual() {
   return (
-    <div className="relative">
+    <div className="relative mk-float">
       <div className="absolute -inset-6 rounded-[2rem] blur-3xl pointer-events-none" style={{ background: `linear-gradient(135deg, ${CYAN}26, ${VIOLET}1f, ${ROSE}1a)` }} />
-      <div className="relative rounded-2xl overflow-hidden border text-left" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.94), rgba(6,10,18,0.97))", boxShadow: "0 40px 100px rgba(0,0,0,0.6)" }}>
+      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 0, top: "-18px", right: "-14px", color: ROSE, borderColor: `${ROSE}55`, background: "rgba(20,8,14,0.9)" } as React.CSSProperties} aria-hidden="true">SQL injection · traced</span>
+      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 1, bottom: "64px", left: "-34px", color: VIOLET, borderColor: `${VIOLET}55`, background: "rgba(14,10,26,0.9)" } as React.CSSProperties} aria-hidden="true">62% AI-generated</span>
+      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 2, bottom: "-16px", right: "34px", color: AMBER, borderColor: `${AMBER}55`, background: "rgba(24,16,4,0.9)" } as React.CSSProperties} aria-hidden="true">Secret caught</span>
+      <div onPointerMove={spotlightMove} onPointerLeave={spotlightLeave} data-tilt="" className="mk-spot tl-tilt relative rounded-2xl overflow-hidden border text-left" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.94), rgba(6,10,18,0.97))", boxShadow: "0 40px 100px rgba(0,0,0,0.6)" }}>
+        <span className="mk-conic" style={{ inset: 0 }} aria-hidden="true" />
+        <span className="mk-scan" aria-hidden="true" />
         <div className="px-4 py-2.5 flex items-center gap-2 border-b" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.035)" }}>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${ROSE}80` }} />
@@ -286,7 +292,7 @@ function PrCheckVisual() {
               </div>
             ))}
           </div>
-          <ul className="space-y-2">
+          <ul className="tl-stagger space-y-2">
             {PR_FILES.map(f => (
               <li key={f.file} className="flex items-center gap-3 rounded-xl border px-3 py-2.5" style={{ borderColor: "rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.025)" }}>
                 <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded font-mono shrink-0" style={{ color: f.tone, background: `${f.tone}1a` }}>{f.risk}</span>
@@ -358,13 +364,56 @@ function TraceVisual() {
   );
 }
 
+/** The hero lights the grid around the cursor: hands the pointer position to the CSS (--mx / --my). */
+function heroPointer(e: React.PointerEvent<HTMLElement>) {
+  if (e.pointerType === "touch") return;
+  const r = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
+}
+
+/** Text whose words rise in one after another. The words stay ordinary text: selectable, read in order, spaces intact. */
+function Words({ text, start = 0 }: { text: string; start?: number }) {
+  return (
+    <>
+      {text.split(" ").map((w, i) => (
+        <span key={i}>
+          {i > 0 && " "}
+          <span className="mk-word" style={{ "--w": start + i } as React.CSSProperties}>{w}</span>
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** The ten engines scrolling past, each as its colored badge and name. Paused on hover; a static wrapped list under reduced motion. */
+function LanguageMarquee() {
+  const row = (dup: boolean) => LANGUAGES.map(l => (
+    <span key={`${dup ? "d" : "a"}-${l.short}`} aria-hidden={dup || undefined}
+      className="inline-flex items-center gap-2.5 rounded-full border pl-1.5 pr-4 py-1.5 whitespace-nowrap"
+      style={{ borderColor: "rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.04)" }}>
+      <span className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-black font-mono" style={{ color: l.color, background: `${l.color}22`, border: `1px solid ${l.color}55` }}>{l.mono}</span>
+      <span className="text-[13px] font-semibold text-white/75">{l.short}</span>
+    </span>
+  ));
+  return (
+    <div className="mk-marquee" role="group" aria-label="Languages with their own AST parser and taint engine">
+      <div className="mk-marquee-track">
+        {row(false)}
+        <span className="mk-marquee-dup contents">{row(true)}</span>
+      </div>
+    </div>
+  );
+}
+
 function HeroSection({ evidence }: { evidence: LandingEvidence }) {
   return (
-    <section className="relative flex flex-col items-center justify-center text-center px-5 pt-[9.5rem] lg:pt-[11.5rem] pb-16 overflow-hidden" style={{ background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${CYAN}16, transparent 58%), ${INK}` }}>
+    <section onPointerMove={heroPointer} className="relative flex flex-col items-center justify-center text-center px-5 pt-[9.5rem] lg:pt-[11.5rem] pb-16 overflow-hidden" style={{ background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${CYAN}16, transparent 58%), ${INK}` }}>
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-40 -left-24 w-[30rem] h-[30rem] rounded-full blur-[140px]" style={{ background: CYAN, opacity: 0.08 }} />
-        <div className="absolute -top-24 -right-24 w-[26rem] h-[26rem] rounded-full blur-[140px]" style={{ background: VIOLET, opacity: 0.06 }} />
-        <div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)", backgroundSize: "56px 56px" }} />
+        <div className="mk-blob-1 absolute -top-40 -left-24 w-[30rem] h-[30rem] rounded-full blur-[140px]" style={{ background: CYAN, opacity: 0.16 }} />
+        <div className="mk-blob-2 absolute -top-24 -right-24 w-[26rem] h-[26rem] rounded-full blur-[140px]" style={{ background: VIOLET, opacity: 0.14 }} />
+        <div className="mk-blob-3 absolute top-[38%] left-[42%] w-[22rem] h-[22rem] rounded-full blur-[150px]" style={{ background: ROSE, opacity: 0.07 }} />
+        <div className="mk-hero-grid" />
         <div className="absolute bottom-0 left-0 right-0 h-52" style={{ background: `linear-gradient(to top, ${INK}, transparent)` }} />
       </div>
 
@@ -372,14 +421,14 @@ function HeroSection({ evidence }: { evidence: LandingEvidence }) {
         <Reveal className="min-w-0 space-y-6 lg:text-left">
           <Eyebrow><span className="w-1.5 h-1.5 rounded-full" style={{ background: CYAN, boxShadow: `0 0 8px ${CYAN}` }} />One platform for application security, code provenance and AI governance</Eyebrow>
           <h1 className="text-[2.6rem] min-[400px]:text-5xl sm:text-6xl lg:text-[3.25rem] xl:text-[3.85rem] font-black text-white tracking-tight leading-[1.05]" style={{ textShadow: "0 4px 40px rgba(0,0,0,0.7)" }}>
-            Secure Every Pull Request.<br />
-            <span style={{ background: `linear-gradient(90deg, ${CYAN}, #67e8f9, #a5f3fc)`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>Establish Trust in Every Release.</span>
+            <Words text="Secure Every Pull Request." /><br />
+            <span className="mk-sheen mk-rise" style={{ display: "inline-block", "--i": 4, backgroundImage: `linear-gradient(90deg, ${CYAN}, #a78bfa, #67e8f9, ${CYAN})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" } as React.CSSProperties}>Establish Trust in Every Release.</span>
           </h1>
           <p className="text-lg sm:text-xl text-white/65 max-w-xl mx-auto lg:mx-0 leading-relaxed">
             Discover vulnerabilities, trace real attack paths across files, detect exposed secrets and govern AI-generated code.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
-            <Link href="/login?mode=signup" className="flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm transition-all active:scale-[0.98] text-[#050810]"
+            <Link href="/login?mode=signup" className="mk-btn flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm transition-all active:scale-[0.98] text-[#050810]"
               style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 6px 32px ${CYAN}66` }}
               onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(-2px)"; el.style.boxShadow = `0 10px 40px ${CYAN}88`; }}
               onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(0)"; el.style.boxShadow = `0 6px 32px ${CYAN}66`; }}>
@@ -415,6 +464,11 @@ function HeroSection({ evidence }: { evidence: LandingEvidence }) {
             <p className="text-[11px] text-white/50 font-medium mt-1">{s.label}</p>
           </div>
         ))}
+      </Reveal>
+
+      <Reveal delay={420} className="relative mt-12 w-full max-w-6xl mx-auto">
+        <p className="text-center text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-white/40 mb-4">Ten languages, each with its own parser and taint engine</p>
+        <LanguageMarquee />
       </Reveal>
     </section>
   );
@@ -480,7 +534,7 @@ function FaqSection() {
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
                   </span>
                 </summary>
-                <p className="px-5 pb-5 -mt-1 text-sm text-white/65 leading-relaxed">{f.a}</p>
+                <p className="mk-answer px-5 pb-5 -mt-1 text-sm text-white/65 leading-relaxed">{f.a}</p>
               </details>
             </Reveal>
           ))}
@@ -527,7 +581,7 @@ function PillarsSection() {
         </Reveal>
 
         {/* Panel */}
-        <div key={p.id} className="grid md:grid-cols-5 gap-8 p-6 sm:p-9 mt-8 rounded-3xl border" style={{ animation: "fadeSlideIn 0.4s cubic-bezier(0.16,1,0.3,1)", borderColor: `${p.color}38`, background: `radial-gradient(ellipse 80% 70% at 0% 0%, ${p.color}14, transparent 70%), rgba(255,255,255,0.025)`, boxShadow: `inset 0 1px 0 ${p.color}40, 0 24px 60px rgba(0,0,0,0.3)` }}>
+        <div key={p.id} onPointerMove={spotlightMove} className="mk-spot grid md:grid-cols-5 gap-8 p-6 sm:p-9 mt-8 rounded-3xl border" style={{ animation: "fadeSlideIn 0.4s cubic-bezier(0.16,1,0.3,1)", borderColor: `${p.color}38`, background: `radial-gradient(ellipse 80% 70% at 0% 0%, ${p.color}14, transparent 70%), rgba(255,255,255,0.025)`, boxShadow: `inset 0 1px 0 ${p.color}40, 0 24px 60px rgba(0,0,0,0.3)` }}>
           <div className="md:col-span-3">
             <div className="w-11 h-11 rounded-xl flex items-center justify-center mb-4" style={{ color: p.color, background: `${p.color}1c`, border: `1px solid ${p.color}4d` }}>
               {p.icon(22)}
@@ -540,7 +594,7 @@ function PillarsSection() {
               ))}
             </div>
           </div>
-          <div className="md:col-span-2 space-y-2.5">
+          <div className="tl-stagger md:col-span-2 space-y-2.5">
             {p.bullets.map((b, i) => (
               <div key={i} className="flex items-start gap-2.5 p-3 rounded-xl border" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.035)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)" }}>
                 <span className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: p.color }} />
@@ -679,13 +733,14 @@ function CTASection() {
     <section className="py-24 px-5 relative overflow-hidden" style={{ background: `radial-gradient(ellipse 70% 60% at 50% 40%, ${CYAN}16, transparent 65%), ${INK}` }}>
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[36rem] h-[36rem] rounded-full blur-[140px] pointer-events-none" style={{ background: CYAN, opacity: 0.06 }} />
       <Reveal className="relative max-w-3xl mx-auto text-center space-y-6 rounded-3xl border px-6 py-14 sm:px-12" style={{ borderColor: `${CYAN}2e`, background: "linear-gradient(180deg, rgba(34,211,238,0.06), rgba(255,255,255,0.02))", boxShadow: `0 30px 80px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06)` }}>
+        <span className="mk-conic mk-conic-lg" aria-hidden="true" />
         <BrandMark size={72} className="mx-auto" />
         <h2 className="text-4xl sm:text-5xl font-black text-white tracking-tight">Stop shipping blind.</h2>
         <p className="text-white/65 text-lg max-w-xl mx-auto leading-relaxed">
           AI-generated code, leaked secrets, reachable vulnerable dependencies, a public bucket, an endpoint that forgot its auth check — any of it can slip into a PR unnoticed. TrustLedger scores it, traces it, and makes sure a human signed off before any of it reaches production.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link href="/demo" className="flex items-center gap-2 px-8 py-4 rounded-xl font-bold transition-all active:scale-[0.98] text-[#050810]"
+          <Link href="/demo" className="mk-btn flex items-center gap-2 px-8 py-4 rounded-xl font-bold transition-all active:scale-[0.98] text-[#050810]"
             style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 6px 32px ${CYAN}66` }}
             onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(-2px)"; el.style.boxShadow = `0 10px 40px ${CYAN}88`; }}
             onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(0)"; el.style.boxShadow = `0 6px 32px ${CYAN}66`; }}>
@@ -797,7 +852,7 @@ const EXPLORE = [
 
 /** A hairline between sections, so the page reads as separate chapters. */
 function Divider() {
-  return <div aria-hidden className="h-px w-full" style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.16), transparent)" }} />;
+  return <div aria-hidden className="mk-divider" />;
 }
 
 function ExploreSection() {
@@ -811,7 +866,7 @@ function ExploreSection() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {EXPLORE.map((x, i) => (
             <Reveal key={x.href} delay={i * 60}>
-              <Link href={x.href} className="group block h-full p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-1 hover:bg-white/[0.07]" style={{ borderColor: `${x.color}40`, background: `linear-gradient(180deg, ${x.color}14, rgba(255,255,255,0.03) 55%)`, boxShadow: `inset 0 2px 0 ${x.color}88` }}>
+              <Link href={x.href} onPointerMove={spotlightMove} className="mk-spot group block h-full p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-1 hover:bg-white/[0.07]" style={{ borderColor: `${x.color}40`, background: `linear-gradient(180deg, ${x.color}14, rgba(255,255,255,0.03) 55%)`, boxShadow: `inset 0 2px 0 ${x.color}88` }}>
                 <p className="font-bold text-white flex items-center gap-2" style={{ color: x.color }}>{x.title} <ArrowRightIcon size={14} /></p>
                 <p className="text-[13px] text-white/65 mt-2 leading-relaxed">{x.desc}</p>
               </Link>

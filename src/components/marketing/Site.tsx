@@ -39,13 +39,13 @@ export function SiteNav({ active, banner }: { active?: string; banner?: React.Re
         <nav aria-label="Main" className="hidden lg:flex items-center gap-6">
           {SITE_LINKS.slice(1).map(l => (
             <Link key={l.href} href={l.href} aria-current={active === l.href ? "page" : undefined}
-              className="text-sm font-medium transition-colors"
+              className="mk-navlink text-sm font-medium transition-colors"
               style={{ color: active === l.href ? "#fff" : "rgba(255,255,255,0.65)" }}>{l.label}</Link>
           ))}
         </nav>
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <Link href="/login" className="whitespace-nowrap text-sm font-semibold text-white/70 hover:text-white transition-colors px-2 sm:px-3 py-1.5">Sign in</Link>
-          <Link href="/demo" className="whitespace-nowrap text-sm font-bold px-3 sm:px-3.5 py-1.5 rounded-lg text-[#050810]" style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 2px 18px ${CYAN}66` }}>
+          <Link href="/demo" className="mk-btn whitespace-nowrap text-sm font-bold px-3 sm:px-3.5 py-1.5 rounded-lg text-[#050810]" style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 2px 18px ${CYAN}66` }}>
             Try the demo
           </Link>
         </div>
@@ -57,6 +57,7 @@ export function SiteNav({ active, banner }: { active?: string; banner?: React.Re
         ))}
       </nav>
     </header>
+    <span className="mk-progress" aria-hidden="true" />
     </div>
   );
 }
@@ -70,7 +71,7 @@ const FOOTER_COLUMNS: { title: string; links: { label: string; href: string }[] 
 
 export function SiteFooter() {
   return (
-    <footer className="py-12 px-5 border-t" style={{ borderColor: BORDER, background: INK }}>
+    <footer className="mk-footline py-12 px-5 border-t" style={{ borderColor: BORDER, background: INK }}>
       <div className="max-w-6xl mx-auto flex flex-col lg:flex-row items-start justify-between gap-10">
         <div className="max-w-xs">
           <BrandLogo height={52} className="mb-3" />
@@ -112,10 +113,11 @@ export function SitePage({ active, eyebrow, title, lede, children, eyebrowColor 
     <div className="min-h-screen text-white" style={{ background: INK }}>
       <SiteNav active={active} />
       <header className="relative px-5 pt-32 pb-12 overflow-hidden" style={{ background: `radial-gradient(ellipse 80% 60% at 50% 0%, ${eyebrowColor ?? CYAN}14, transparent 62%), ${INK}` }}>
-        <div className="max-w-6xl mx-auto space-y-4">
-          {eyebrow && <Eyebrow color={eyebrowColor}>{eyebrow}</Eyebrow>}
-          <h1 className="text-4xl sm:text-5xl font-black tracking-tight leading-[1.08] max-w-4xl" style={{ textWrap: "balance" }}>{title}</h1>
-          {lede && <div className="text-base sm:text-lg text-white/65 max-w-3xl leading-relaxed">{lede}</div>}
+        <div className="mk-aurora" aria-hidden="true"><i /><i /><i /></div>
+        <div className="relative max-w-6xl mx-auto space-y-4">
+          {eyebrow && <div className="mk-rise" style={{ "--i": 0 } as React.CSSProperties}><Eyebrow color={eyebrowColor}>{eyebrow}</Eyebrow></div>}
+          <h1 className="mk-rise text-4xl sm:text-5xl font-black tracking-tight leading-[1.08] max-w-4xl" style={{ textWrap: "balance", "--i": 1 } as React.CSSProperties}>{title}</h1>
+          {lede && <div className="mk-rise text-base sm:text-lg text-white/65 max-w-3xl leading-relaxed" style={{ "--i": 2 } as React.CSSProperties}>{lede}</div>}
         </div>
       </header>
       <main>{children}</main>
@@ -126,7 +128,7 @@ export function SitePage({ active, eyebrow, title, lede, children, eyebrowColor 
 
 export function Section({ id, title, intro, children, tone = "ink" }: { id?: string; title?: React.ReactNode; intro?: React.ReactNode; children: React.ReactNode; tone?: "ink" | "surface" }) {
   return (
-    <section id={id} className="px-5 py-14 border-t scroll-mt-20" style={{ borderColor: BORDER, background: tone === "surface" ? SURFACE : INK }}>
+    <section id={id} className="mk-reveal px-5 py-14 border-t scroll-mt-20" style={{ borderColor: BORDER, background: tone === "surface" ? SURFACE : INK }}>
       <div className="max-w-6xl mx-auto">
         {title && <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-3" style={{ textWrap: "balance" }}>{title}</h2>}
         {intro && <div className="text-white/60 max-w-3xl leading-relaxed mb-8">{intro}</div>}
@@ -138,7 +140,7 @@ export function Section({ id, title, intro, children, tone = "ink" }: { id?: str
 
 export function Card({ children, className = "", accent }: { children: React.ReactNode; className?: string; accent?: string }) {
   return (
-    <div className={`rounded-2xl border p-5 ${className}`} style={{ borderColor: accent ? `${accent}40` : BORDER, background: "rgba(255,255,255,0.03)" }}>
+    <div className={`mk-card rounded-2xl border p-5 ${className}`} style={{ borderColor: accent ? `${accent}40` : BORDER, background: "rgba(255,255,255,0.03)" }}>
       {children}
     </div>
   );
