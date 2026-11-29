@@ -4,7 +4,11 @@
  * Six headline numbers, each a different question and each a link to where it's handled. Tone (good / warn / bad)
  * comes from the number itself, never from a target the data doesn't support.
  */
+import { useRef } from "react";
 import Link from "next/link";
+import CountUp from "@/components/motion/CountUp";
+import { stagger, useReveal } from "@/components/motion/Reveal";
+import { spotlightMove } from "@/components/motion/spotlight";
 
 export type KpiTone = "good" | "warn" | "bad" | "neutral";
 
@@ -93,32 +97,36 @@ export function buildKpis(k: KpiInput): Kpi[] {
   ];
 }
 
+function KpiCard({ k, index }: { k: Kpi; index: number }) {
+  const t = TONE[k.tone];
+  const ref = useRef<HTMLAnchorElement>(null);
+  useReveal(ref);
+  return (
+    <Link ref={ref} href={k.href} onPointerMove={spotlightMove} style={stagger(index)}
+      className="tl-spot group relative overflow-hidden bg-white rounded-2xl border border-gray-100 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-indigo-500/10 hover:border-gray-200">
+      <span className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${t.glow} to-transparent`} aria-hidden="true" />
+      <div className="relative z-[2] flex items-start justify-between gap-2">
+        <span className={`w-9 h-9 rounded-xl ring-1 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${t.icon}`}><KpiIcon k={k.key} /></span>
+        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${t.status}`}>{t.label}</span>
+      </div>
+      <p className="relative z-[2] mt-4 text-[11px] font-semibold uppercase tracking-wide text-gray-500 leading-snug">{k.label}</p>
+      <CountUp as="p" value={k.value} className={`relative z-[2] mt-1 text-3xl leading-none font-black tabular-nums tracking-tight ${t.value}`} />
+      {k.progress != null && (
+        <div className="relative z-[2] mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+          <div className={`tl-grow h-full rounded-full ${t.bar}`} style={{ width: `${Math.round(Math.max(0, Math.min(1, k.progress)) * 100)}%`, ...stagger(index) }} />
+        </div>
+      )}
+      <p className="relative z-[2] mt-2.5 pr-4 text-[11px] text-gray-500 leading-snug">{k.sub}</p>
+      <span className="absolute bottom-4 right-4 z-[2] text-gray-300 transition-all duration-300 group-hover:text-indigo-500 group-hover:translate-x-1" aria-hidden="true">→</span>
+    </Link>
+  );
+}
+
 export default function KpiStrip({ kpis }: { kpis: readonly Kpi[] }) {
   return (
     // Six across only on wide screens; labels and notes wrap instead of being cut.
     <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-5">
-      {kpis.map(k => {
-        const t = TONE[k.tone];
-        return (
-          <Link key={k.key} href={k.href}
-            className="group relative overflow-hidden bg-white rounded-2xl border border-gray-100 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-all hover:-translate-y-0.5 hover:shadow-lg hover:border-gray-200">
-            <span className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${t.glow} to-transparent`} aria-hidden="true" />
-            <div className="flex items-start justify-between gap-2">
-              <span className={`w-9 h-9 rounded-xl ring-1 flex items-center justify-center shrink-0 ${t.icon}`}><KpiIcon k={k.key} /></span>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${t.status}`}>{t.label}</span>
-            </div>
-            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-gray-500 leading-snug">{k.label}</p>
-            <p className={`mt-1 text-3xl leading-none font-black tabular-nums tracking-tight ${t.value}`}>{k.value}</p>
-            {k.progress != null && (
-              <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                <div className={`h-full rounded-full ${t.bar}`} style={{ width: `${Math.round(Math.max(0, Math.min(1, k.progress)) * 100)}%` }} />
-              </div>
-            )}
-            <p className="mt-2.5 pr-4 text-[11px] text-gray-500 leading-snug">{k.sub}</p>
-            <span className="absolute bottom-4 right-4 text-gray-300 group-hover:text-indigo-500 transition-colors" aria-hidden="true">→</span>
-          </Link>
-        );
-      })}
+      {kpis.map((k, i) => <KpiCard key={k.key} k={k} index={i} />)}
     </div>
   );
 }

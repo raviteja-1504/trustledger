@@ -24,7 +24,7 @@ export default function ActivityList({ events, limit = 8 }: { events: readonly A
       {shown.length === 0 ? (
         <p className="px-5 py-10 text-center text-xs text-gray-400">Scans and sign-offs will appear here.</p>
       ) : (
-        <ol className="relative px-6 py-5 space-y-4">
+        <ol className="tl-stagger relative px-6 py-5 space-y-4">
           <span className="absolute left-[33px] top-6 bottom-6 w-px bg-gray-100" aria-hidden="true" />
           {shown.map((e, i) => {
             const scan = e.type === "scan";

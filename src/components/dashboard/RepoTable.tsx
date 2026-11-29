@@ -109,7 +109,7 @@ export default function RepoTable({ rows, onExport }: { rows: readonly RepoRow[]
               <th className="px-3 py-2.5 text-right pr-5">Last scan</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="tl-stagger divide-y divide-gray-50">
             {shown.map(r => {
               const risky = r.openCritical != null ? r.openCritical + (r.openHigh ?? 0) : r.highCrit;
               return (

@@ -7,6 +7,9 @@
  */
 import Link from "next/link";
 import type { Dimension, GovernanceScore, ScoreAction } from "@/lib/governanceScore";
+import CountUp from "@/components/motion/CountUp";
+import { stagger } from "@/components/motion/Reveal";
+import { spotlightMove } from "@/components/motion/spotlight";
 
 export interface TrustHistoryPoint { day: string; total: number }
 
@@ -49,9 +52,9 @@ function Ring({ total, color }: { total: number | null; color: string }) {
   return (
     <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label={total == null ? "Trust Score loading" : `Trust Score ${total} out of 1000`}>
       <circle cx="66" cy="66" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" />
-      <circle cx="66" cy="66" r={r} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round"
+      <circle className="tl-ring-draw" cx="66" cy="66" r={r} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round"
         strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 66 66)" style={{ transition: "stroke-dasharray 0.8s ease" }} />
-      <text x="66" y="64" textAnchor="middle" fill="#fff" fontSize="32" fontWeight="900" style={{ fontVariantNumeric: "tabular-nums" }}>{total ?? "—"}</text>
+      <text x="66" y="64" textAnchor="middle" fill="#fff" fontSize="32" fontWeight="900" style={{ fontVariantNumeric: "tabular-nums" }}><CountUp as="tspan" value={total ?? "—"} duration={1300} /></text>
       <text x="66" y="84" textAnchor="middle" fill="rgba(255,255,255,0.45)" fontSize="11" fontWeight="600">of 1000</text>
     </svg>
   );
@@ -72,9 +75,9 @@ function Sparkline({ points }: { points: readonly TrustHistoryPoint[] }) {
           <stop offset="0" stopColor="#818cf8" stopOpacity="0.45" /><stop offset="1" stopColor="#818cf8" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={`${d} L${x(vals.length - 1)},${H} L${x(0)},${H} Z`} fill="url(#trust-spark)" />
-      <path d={d} fill="none" stroke="#a5b4fc" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(vals.length - 1)} cy={y(vals[vals.length - 1])} r="3" fill="#fff" />
+      <path className="tl-fade" d={`${d} L${x(vals.length - 1)},${H} L${x(0)},${H} Z`} fill="url(#trust-spark)" />
+      <path className="tl-line" pathLength={1} d={d} fill="none" stroke="#a5b4fc" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <circle className="tl-pop" cx={x(vals.length - 1)} cy={y(vals[vals.length - 1])} r="3" fill="#fff" />
     </svg>
   );
 }
@@ -97,6 +100,7 @@ export default function TrustHero({ score, history, demoTotal, loading }: {
   return (
     <section aria-label="Trust Score" className="relative overflow-hidden rounded-3xl text-white"
       style={{ background: "radial-gradient(120% 140% at 0% 0%, #312e81 0%, #1e1b4b 38%, #0b1020 100%)" }}>
+      <div className="tl-orb absolute pointer-events-none" aria-hidden="true" />
       <div className="absolute inset-0 pointer-events-none opacity-[0.07]"
         style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)", backgroundSize: "28px 28px" }} />
       {/* Score and "Do next" side by side; the six drivers get a full-width row below, so labels fit on one line. */}
@@ -120,14 +124,14 @@ export default function TrustHero({ score, history, demoTotal, loading }: {
         </div>
 
         {/* Next actions */}
-        <div className="rounded-2xl bg-white/[0.06] ring-1 ring-white/10 p-5 self-start">
+        <div onPointerMove={spotlightMove} className="tl-spot rounded-2xl bg-white/[0.06] ring-1 ring-white/10 p-5 self-start">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-200/70 mb-2.5">Do next</p>
           {unscored ? (
             <p className="text-sm text-white/80 leading-relaxed">
               Your Trust Score appears after your first scan. <Link href="/onboarding" className="font-semibold text-indigo-200 underline underline-offset-2 hover:text-white">Connect a repository</Link> and open a pull request: nothing has been measured yet, so there is nothing to score.
             </p>
           ) : actions.length ? (
-            <ol className="space-y-2.5">
+            <ol className="tl-stagger space-y-2.5">
               {actions.map((a, i) => (
                 <li key={a.label}>
                   <Link href={a.href} className="group flex items-start gap-2.5 rounded-xl px-2 py-1.5 -mx-2 hover:bg-white/[0.06]">
@@ -149,7 +153,7 @@ export default function TrustHero({ score, history, demoTotal, loading }: {
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-200/70 mb-4">What drives it</p>
           {score && !unscored ? (
             <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-10 gap-y-5">
-              {score.dimensions.map(d => (
+              {score.dimensions.map((d, di) => (
                 <li key={d.key} className="min-w-0">
                   <div className="flex items-start justify-between gap-3">
                     <span className="min-w-0 text-sm font-semibold text-white/90 leading-snug">{d.label}</span>
@@ -159,7 +163,7 @@ export default function TrustHero({ score, history, demoTotal, loading }: {
                     </span>
                   </div>
                   <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div className="h-full rounded-full" style={{ width: `${Math.round(d.value * 100)}%`, background: GRADE_COLOR[d.grade] }} />
+                    <div className="tl-grow h-full rounded-full" style={{ width: `${Math.round(d.value * 100)}%`, background: GRADE_COLOR[d.grade], ...stagger(di) }} />
                   </div>
                 </li>
               ))}

@@ -260,7 +260,7 @@ export default function NeedsAttention({ items, ready }: { items: readonly Atten
           ))}
         </ul>
       </header>
-      <ul className="divide-y divide-gray-100">
+      <ul className="tl-stagger divide-y divide-gray-100">
         {groups.flatMap(g => g.items.map(i => <Row key={i.key} i={i} group={g.label} />))}
       </ul>
     </section>

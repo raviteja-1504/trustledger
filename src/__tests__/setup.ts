@@ -23,8 +23,9 @@ jest.mock("next/navigation", () => ({
 jest.mock("next/link", () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const React = require("react");
-  const MockLink = ({ children, href, ...rest }: { children: React.ReactNode; href: string; [k: string]: unknown }) =>
-    React.createElement("a", { href, ...rest }, children);
+  // like the real next/link, it forwards its ref to the anchor
+  const MockLink = React.forwardRef(({ children, href, ...rest }: { children: React.ReactNode; href: string; [k: string]: unknown }, ref: unknown) =>
+    React.createElement("a", { href, ref, ...rest }, children));
   return { __esModule: true, default: MockLink };
 });
 

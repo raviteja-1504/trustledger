@@ -71,7 +71,7 @@ export default function ReviewQueue({ items, limit = 6, canAttestRisk }: {
           <p className="text-xs text-gray-400">New ones appear here as pull requests are scanned.</p>
         </div>
       ) : (
-        <ul className="divide-y divide-gray-50 flex-1">
+        <ul className="tl-stagger divide-y divide-gray-50 flex-1">
           {shown.map(f => {
             const name = f.file_path.split("/").pop() ?? f.file_path;
             const crit = f.risk_score === "CRITICAL";

@@ -340,3 +340,118 @@ input[type="range"]::-webkit-slider-thumb:hover {
   transform: scale(1.18);
   box-shadow: 0 2px 10px rgba(99, 102, 241, 0.55);
 }
+
+/* ── Dashboard motion ────────────────────────────────────────────────────────────
+ * Everything here is progressive: content is visible without it, and the JS that hides things "pending" only runs
+ * where motion is allowed (components/motion/useMotion.ts). Reduced-motion switches every animation off below. */
+
+/* Scroll reveal: rises, un-blurs and fades in; siblings stagger by --i (set by <Reveal index>). `backwards` fill leaves no transform behind
+   afterwards, so a revealed card does not become a containing block for fixed-position children (tooltips, menus). */
+@keyframes tl-rise {
+  from { opacity: 0; transform: translateY(18px) scale(0.985); filter: blur(4px); }
+  to   { opacity: 1; transform: none;                           filter: blur(0); }
+}
+[data-reveal="pending"] { opacity: 0; }
+[data-reveal="in"] {
+  animation: tl-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+/* Spotlight card: a soft glow and a lit border edge that follow the cursor (--mx / --my from spotlightMove). */
+.tl-spot { position: relative; isolation: isolate; }
+.tl-spot::before,
+.tl-spot::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  opacity: 0; transition: opacity 0.35s ease;
+}
+.tl-spot::before {
+  z-index: 0;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(99, 102, 241, 0.10), transparent 70%);
+}
+.tl-spot::after {
+  z-index: 1; padding: 1px;
+  background: radial-gradient(190px circle at var(--mx, 50%) var(--my, 50%), rgba(99, 102, 241, 0.8), rgba(139, 92, 246, 0.35) 45%, transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.tl-spot:hover::before,
+.tl-spot:hover::after,
+.tl-spot:focus-visible::before,
+.tl-spot:focus-visible::after { opacity: 1; }
+
+/* Progress bars grow from the left; the SVG ring draws itself. */
+@keyframes tl-grow { from { transform: scaleX(0); } }
+.tl-grow {
+  transform-origin: left center;
+  animation: tl-grow 1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 300ms);
+}
+@keyframes tl-ring-draw { from { stroke-dasharray: 0 1000; } }
+.tl-ring-draw { animation: tl-ring-draw 1.3s cubic-bezier(0.16, 1, 0.3, 1) 0.15s backwards; }
+
+/* Aurora: two blurred colour pools drifting slowly behind the page header. */
+@keyframes tl-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(70px, 16px, 0) scale(1.18); }
+}
+.tl-aurora { position: relative; isolation: isolate; }
+.tl-aurora::before,
+.tl-aurora::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none; height: 220px; filter: blur(30px);
+  animation: tl-drift 15s ease-in-out infinite alternate;
+}
+.tl-aurora::before { left: -3%; top: -70px; width: min(520px, 62%); background: radial-gradient(closest-side, rgba(99, 102, 241, 0.17), transparent); }
+.tl-aurora::after  { right: -2%; top: -50px; width: min(440px, 52%); background: radial-gradient(closest-side, rgba(34, 211, 238, 0.14), transparent); animation-delay: -7s; animation-direction: alternate-reverse; }
+
+/* A slow sheen across the page title. */
+@keyframes tl-sheen { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+.tl-title {
+  color: #0f172a;
+  background: linear-gradient(100deg, #0f172a 25%, #4f46e5 45%, #7c3aed 55%, #0f172a 75%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: tl-sheen 9s ease-in-out infinite alternate;
+}
+@supports not ((background-clip: text) or (-webkit-background-clip: text)) {
+  .tl-title { background: none; -webkit-text-fill-color: currentColor; animation: none; }
+}
+
+/* A list whose rows rise one after another (the first 12; later rows just appear). */
+@keyframes tl-row { from { opacity: 0; transform: translateX(-10px); } }
+.tl-stagger > * { animation: tl-row 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.tl-stagger > *:nth-child(1)  { animation-delay:  40ms; }
+.tl-stagger > *:nth-child(2)  { animation-delay:  90ms; }
+.tl-stagger > *:nth-child(3)  { animation-delay: 140ms; }
+.tl-stagger > *:nth-child(4)  { animation-delay: 190ms; }
+.tl-stagger > *:nth-child(5)  { animation-delay: 240ms; }
+.tl-stagger > *:nth-child(6)  { animation-delay: 290ms; }
+.tl-stagger > *:nth-child(7)  { animation-delay: 340ms; }
+.tl-stagger > *:nth-child(8)  { animation-delay: 390ms; }
+.tl-stagger > *:nth-child(9)  { animation-delay: 440ms; }
+.tl-stagger > *:nth-child(10) { animation-delay: 490ms; }
+.tl-stagger > *:nth-child(11) { animation-delay: 540ms; }
+.tl-stagger > *:nth-child(12) { animation-delay: 590ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal="pending"] { opacity: 1; }
+  .tl-aurora::before, .tl-aurora::after, .tl-title { animation: none !important; }
+  .tl-spot::before, .tl-spot::after { transition: none; }
+}
+
+/* Sparkline draws left to right, its fill fades in behind it, and the last point pops. */
+@keyframes tl-line { from { stroke-dashoffset: 1; } }
+.tl-line { stroke-dasharray: 1; animation: tl-line 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.3s backwards; }
+@keyframes tl-fade { from { opacity: 0; } }
+.tl-fade { animation: tl-fade 1.2s ease 0.6s backwards; }
+@keyframes tl-pop { 0% { transform: scale(0); } 60% { transform: scale(1.7); } 100% { transform: scale(1); } }
+.tl-pop { transform-box: fill-box; transform-origin: center; animation: tl-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 1.5s backwards; }
+
+/* A slow-moving glow in the corner of the dark hero. */
+.tl-orb {
+  width: 420px; height: 420px; right: -120px; top: -160px; border-radius: 9999px;
+  background: radial-gradient(closest-side, rgba(99, 102, 241, 0.45), transparent);
+  filter: blur(40px); animation: tl-drift 12s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) { .tl-orb { animation: none !important; } }

@@ -18,6 +18,7 @@ import { csvLine } from "@/lib/csv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
+import Reveal from "@/components/motion/Reveal";
 import { Spinner } from "@/components/Loading";
 import { api } from "@/lib/api";
 import { loadPolicy } from "@/lib/policy";
@@ -401,7 +402,7 @@ export default function DashboardPage() {
         <PlanBanner />
 
         {/* ── Header ── */}
-        <header className="animate-fade-up flex flex-wrap items-end justify-between gap-4">
+        <header className="tl-aurora animate-fade-up flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full ring-1 ring-emerald-200">
@@ -419,7 +420,7 @@ export default function DashboardPage() {
                 {/policy/i.test(policyName) ? policyName : `${policyName} policy`}
               </Link>
             </div>
-            <h1 className="mt-1.5 text-2xl font-black text-gray-900 tracking-tight">{greeting(firstName)}</h1>
+            <h1 className="tl-title mt-1.5 text-2xl font-black tracking-tight">{greeting(firstName)}</h1>
             <p className="text-sm text-gray-500 mt-0.5">
               {isDeveloperView ? "Your pull requests" : "Code governance across your organisation"} · {periodLabel}
               {refreshAgo && <span className="text-gray-400"> · updated {refreshAgo}</span>}
@@ -503,10 +504,10 @@ export default function DashboardPage() {
 
         {/* ── 1. Headline numbers ── */}
         {effectiveData && hasData && (
-          <section className="animate-fade-up space-y-4">
+          <Reveal className="space-y-4">
             <SectionHeading title="At a glance" sub="Each number links to where it's handled" />
             <KpiStrip kpis={kpis} />
-          </section>
+          </Reveal>
         )}
 
         {/* ── 2. Trust Score ── */}
@@ -534,32 +535,32 @@ export default function DashboardPage() {
         {effectiveData && hasData && (
           <>
             {/* ── 3. Risk + review queue ── */}
-            <section className="animate-fade-up space-y-4">
+            <Reveal className="space-y-4">
               <SectionHeading title="Risk & review" sub={`What was flagged ${periodLabel}, and what's waiting for a reviewer`} />
               <div className="space-y-6">
                 <RiskPanel data={effectiveData} periodLabel={periodLabel} />
                 <ReviewQueue items={queue} canAttestRisk={canAttestRisk} />
               </div>
-            </section>
+            </Reveal>
 
             {/* ── 4. Governance ── */}
-            <section className="animate-fade-up space-y-6">
+            <Reveal className="space-y-6">
               <SectionHeading title="Governance" sub="AI tool usage, leaked credentials and audit evidence" />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <ShadowAiPanel summary={seed ? "unavailable" : shadow} />
                 <SecretsPanel counts={secretCounts} />
               </div>
               {!isDeveloperView && <EvidencePanel overview={seed ? "unavailable" : evidence} />}
-            </section>
+            </Reveal>
 
             {/* ── 5. Repositories + activity ── */}
-            <section className="animate-fade-up space-y-4">
+            <Reveal className="space-y-4">
               <SectionHeading title="Repositories & activity" sub="Where risk sits, and what changed recently" />
               <div className="space-y-6">
                 <RepoTable rows={repoRows} onExport={permissions.canExportData ? exportCSV : undefined} />
                 <ActivityList events={displayActivity} />
               </div>
-            </section>
+            </Reveal>
           </>
         )}
       </div>
