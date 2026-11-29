@@ -32,7 +32,7 @@ const svg = (children: ReactNode) => (
 );
 
 export const STAGES: Stage[] = [
-  { key: "open", title: "Pull request", what: "Opened on GitHub, GitLab or Bitbucket", result: "#482 · 14 files changed", tone: SKY,
+  { key: "open", title: "Pull request", what: "Opened on GitHub", result: "#482 · 14 files changed", tone: SKY,
     log: ["▸ PR #482 opened · feature/billing-export · 14 files"],
     icon: svg(<><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-3" /><path d="m13 3-3 3 3 3" /></>) },
   { key: "trace", title: "Trace", what: "Source-to-sink data flow, across files", result: "SQL injection traced across 2 files", tone: ROSE, bad: true,

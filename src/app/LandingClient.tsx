@@ -11,7 +11,7 @@ import { EarlyAccessBanner } from "@/components/marketing/EarlyAccessBanner";
 import ScanSimulator from "@/components/marketing/ScanSimulator";
 import ReleasePath from "@/components/marketing/ReleasePath";
 import { IAC_FORMATS } from "@/lib/siteContent";
-import { spotlightMove } from "@/components/motion/spotlight";
+import { spotlightLeave, spotlightMove } from "@/components/motion/spotlight";
 
 /** Figures computed server-side (app/page.tsx) from the published benchmark report and the engine registries. */
 export interface LandingEvidence {
@@ -207,24 +207,6 @@ const PILLARS: Pillar[] = [
 type LangEngine = LanguageEngine;
 const LANGUAGES: LangEngine[] = LANGUAGE_ENGINES;
 
-const FAQS = [
-  { q: "Do I need to change my CI pipeline?", a: "No. TrustLedger installs as a GitHub App — GitLab and Bitbucket are supported too — and scans every pull request automatically, with no config files and no CI changes. If you'd rather drive it yourself, scans can also be submitted through the REST API." },
-  { q: "Which languages and frameworks are covered?", a: "Ten languages have their own AST parser and taint engine: TypeScript/JavaScript, Python, Java, Kotlin, Go, C#, PHP, Ruby, Rust and C/C++ (which also checks memory safety: use-after-free, double free, unchecked allocations, buffer overflows), tuned to frameworks such as Express, NestJS, Flask, FastAPI, Spring, Ktor, ASP.NET, Laravel, Rails, Axum, Actix and Rocket. Infrastructure checks cover Terraform, CloudFormation, ARM, Bicep, Serverless, Kubernetes, Helm, Docker and OpenAPI." },
-  { q: "How is this different from a regex-based scanner?", a: "A vulnerability is reported only when an attacker-controlled value is traced to a real sink — through assignments, branches, helper functions and other files — and a sanitizer clears only the vulnerability classes it actually neutralizes. Every finding ships with its source-to-sink trace, so reviewers can check it in seconds." },
-  { q: "What does AI provenance measure?", a: "47 signals across code structure, git history and behavior estimate how much of each file is AI-generated and attribute it to the tool that wrote it — Copilot, Cursor, Claude, Windsurf and more — and flag tools that aren't on your approved list." },
-  { q: "Can it block a merge?", a: "Yes. Policy gates hold a pull request until the required fixes or a named reviewer's attestation are recorded, and the result is posted back to the PR as a check run." },
-  { q: "Does it help with compliance?", a: "Attestations, exceptions and findings land in an immutable audit trail and export as signed evidence packages mapped to SOC 2, the EU AI Act and PCI-DSS, along with SBOMs in SPDX and CycloneDX." },
-];
-
-
-const WHY_ROWS = [
-  { vs: "Point tools (one per risk type)", them: "A SAST tool for vulnerabilities, a separate secrets scanner, an SCA tool, an IaC scanner, an API inventory, and no visibility into what's actually AI-generated — a dashboard and an audit trail for each, nothing reconciled.", us: "One platform: vulnerabilities, secrets, dependencies, cloud and container config, API auth coverage, and AI provenance scored together on every PR, with one policy engine and one audit trail behind all of it.", accent: CYAN },
-  { vs: "SCA that lists every CVE", them: "Every CVE in every declared package, sorted by CVSS — including packages nothing imports and functions nothing calls. Teams learn to ignore the list.", us: "Each vulnerable package is ranked by reachability: the vulnerable function called from a route, imported from reachable code, imported only by tests, or never imported — with the file and line as evidence.", accent: AMBER },
-  { vs: "Regex-based scanners", them: "Match a pattern on one line. No concept of whether the value is actually attacker-controlled, whether it was sanitized first, or whether it even reaches a sink.", us: "Real data-flow: a bitmask of sink classes carried from source to sink, cleared only by a sanitizer that actually neutralizes that class.", accent: ROSE },
-  { vs: "Manual review + spreadsheets", them: "Reviewers eyeball the diff, chase compliance evidence by hand, and track AI tool usage — if at all — in a doc that's out of date by Friday.", us: "Every PR gets a risk score, a named attestation, and an audit-ready trail. Shadow AI usage, policy exceptions, and SLA breaches live in one system that's always current.", accent: AMBER },
-];
-
-
 const STEPS = [
   { n: 1, title: "Connect your repos", desc: "Install the GitHub App in under 2 minutes (GitLab and Bitbucket also supported). Every pull request is scanned automatically — no config files, no CI changes." },
   { n: 2, title: "See every signal in one place", desc: "AI% per file, secrets, reachable vulnerable dependencies, traced vulnerabilities, and cloud, container and API misconfigurations — each with real evidence, not a guess. One risk score ties it together." },
@@ -241,51 +223,78 @@ function Eyebrow({ children, color = CYAN }: { children: React.ReactNode; color?
   );
 }
 
-const TRACE_STEPS = [
-  { kind: "source", file: "diagnostics.ts", line: 4, label: "req.query.host", tone: CYAN },
-  { kind: "assignment", file: "diagnostics.ts", line: 5, label: "const cmd = `ping -c 1 ${host}`", tone: "#94a3b8" },
-  { kind: "branch", file: "diagnostics.ts", line: 7, label: "if (debugMode) {…} else {…} — taint survives both arms", tone: VIOLET },
-  { kind: "cross-file", file: "→ shell.ts", line: 3, label: "crosses into ./shell via \"runPing\"", tone: AMBER },
-  { kind: "sink", file: "shell.ts", line: 8, label: "exec(cmd)", tone: ROSE },
-  { kind: "fingerprint", file: "shell.ts", line: 8, label: "stable ID assigned — survives unrelated edits to this file", tone: EMERALD },
+// ── Hero visual: what a pull request gets ───────────────────────────────────
+
+/** An illustrative pull-request check (labelled as an example on the card): the signals, the files and the gate. */
+const PR_SIGNALS = [
+  { label: "AI-generated", value: "62%", tone: VIOLET },
+  { label: "Vulnerabilities traced", value: "2", tone: ROSE },
+  { label: "Secrets", value: "1", tone: AMBER },
+  { label: "Reachable deps", value: "3", tone: CYAN },
+];
+const PR_FILES = [
+  { file: "src/billing/export.ts", risk: "CRITICAL", tone: ROSE, note: "SQL injection traced across 2 files", state: "needs sign-off" },
+  { file: "src/auth/session.ts", risk: "HIGH", tone: AMBER, note: "78% AI-generated · Cursor", state: "needs sign-off" },
+  { file: "src/ui/Table.tsx", risk: "LOW", tone: EMERALD, note: "No findings", state: "clear" },
 ];
 
-function TraceVisual() {
-  const { ref, shown } = useReveal<HTMLDivElement>();
+function PrCheckVisual() {
   return (
-    <div ref={ref} className="relative rounded-2xl overflow-hidden border" style={{ borderColor: "rgba(255,255,255,0.11)", background: "linear-gradient(180deg, rgba(10,15,28,0.9), rgba(6,10,18,0.95))", boxShadow: "0 40px 90px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.045)" }}>
-      <div className="px-4 py-2.5 flex items-center gap-2 border-b" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.035)" }}>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${ROSE}80` }} />
-          <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${AMBER}80` }} />
-          <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${EMERALD}80` }} />
+    <div className="relative mk-float">
+      <div className="absolute -inset-6 rounded-[2rem] blur-3xl pointer-events-none" style={{ background: `linear-gradient(135deg, ${CYAN}26, ${VIOLET}1f, ${ROSE}1a)` }} />
+      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 0, top: "-18px", right: "-14px", color: ROSE, borderColor: `${ROSE}55`, background: "rgba(20,8,14,0.9)" } as React.CSSProperties} aria-hidden="true">SQL injection · traced</span>
+      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 1, bottom: "64px", left: "-34px", color: VIOLET, borderColor: `${VIOLET}55`, background: "rgba(14,10,26,0.9)" } as React.CSSProperties} aria-hidden="true">62% AI-generated</span>
+      <span className="mk-chip hidden lg:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-mono font-semibold" style={{ "--c": 2, bottom: "-16px", right: "34px", color: AMBER, borderColor: `${AMBER}55`, background: "rgba(24,16,4,0.9)" } as React.CSSProperties} aria-hidden="true">Secret caught</span>
+      <div onPointerMove={spotlightMove} onPointerLeave={spotlightLeave} data-tilt="" className="mk-spot tl-tilt relative rounded-2xl overflow-hidden border text-left" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.94), rgba(6,10,18,0.97))", boxShadow: "0 40px 100px rgba(0,0,0,0.6)" }}>
+        <span className="mk-conic" style={{ inset: 0 }} aria-hidden="true" />
+        <span className="mk-scan" aria-hidden="true" />
+        <div className="px-4 py-2.5 flex items-center gap-2 border-b" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.035)" }}>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${ROSE}80` }} />
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${AMBER}80` }} />
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: `${EMERALD}80` }} />
+          </div>
+          <span className="text-[11px] font-mono font-semibold ml-2 text-white/70">TrustLedger check · pull request</span>
+          <span className="ml-auto text-[10px] font-mono text-white/40">illustrative example</span>
         </div>
-        <span className="text-[11px] font-mono font-semibold ml-2 text-white/70">how a trace reads</span>
-        <span className="ml-auto text-[10px] font-mono text-white/40">illustrative example</span>
-      </div>
-      <div className="p-5 sm:p-6 font-mono text-[12.5px]">
-        {TRACE_STEPS.map((s, i) => (
-          <div key={i} className="relative flex gap-4 pb-6 last:pb-0">
-            {i < TRACE_STEPS.length - 1 && (
-              <span className="absolute left-[9px] top-6 bottom-0 w-px overflow-hidden" style={{ background: "rgba(255,255,255,0.11)" }}>
-                <span className="block w-full" style={{ height: "40%", background: `linear-gradient(180deg, transparent, ${CYAN}, transparent)`, animation: shown ? `traceFlow 2.2s ${0.15 + i * 0.15}s ease-in-out infinite` : "none" }} />
-              </span>
-            )}
-            <span className="relative z-10 w-[19px] h-[19px] rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5"
-              style={{ borderColor: s.tone, background: INK, opacity: shown ? 1 : 0, transform: shown ? "scale(1)" : "scale(0.4)", transition: `opacity 0.4s ${i * 0.13}s, transform 0.4s ${i * 0.13}s cubic-bezier(0.34,1.56,0.64,1)` }}>
-              <span className="w-[7px] h-[7px] rounded-full" style={{ background: s.tone }} />
-            </span>
-            <div style={{ opacity: shown ? 1 : 0, transform: shown ? "translateX(0)" : "translateX(-8px)", transition: `opacity 0.4s ${i * 0.13 + 0.05}s, transform 0.4s ${i * 0.13 + 0.05}s` }}>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded" style={{ color: s.tone, background: `${s.tone}1a` }}>{s.kind}</span>
-                <span className="text-white/40 text-[11px]">{s.file}:{s.line}</span>
-              </div>
-              <p className="mt-1 text-white/85">{s.label}</p>
+        <div className="p-5 sm:p-6 space-y-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-white/90 font-bold truncate">Add CSV export to billing</p>
+              <p className="text-[11.5px] font-mono text-white/45 mt-0.5 truncate">#482 · feature/billing-export · 14 files</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[10px] font-bold uppercase tracking-wider font-mono" style={{ color: ROSE }}>Risk · High</p>
+              <p className="text-3xl font-black font-mono leading-none mt-0.5" style={{ color: ROSE }}>74</p>
             </div>
           </div>
-        ))}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {PR_SIGNALS.map(sg => (
+              <div key={sg.label} className="rounded-xl border px-3 py-2.5" style={{ borderColor: `${sg.tone}33`, background: `${sg.tone}0f` }}>
+                <p className="text-xl font-black font-mono leading-none" style={{ color: sg.tone }}>{sg.value}</p>
+                <p className="text-[10.5px] text-white/55 mt-1.5 leading-tight">{sg.label}</p>
+              </div>
+            ))}
+          </div>
+          <ul className="tl-stagger space-y-2">
+            {PR_FILES.map(f => (
+              <li key={f.file} className="flex items-center gap-3 rounded-xl border px-3 py-2.5" style={{ borderColor: "rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.025)" }}>
+                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded font-mono shrink-0" style={{ color: f.tone, background: `${f.tone}1a` }}>{f.risk}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-mono text-white/85 truncate">{f.file}</p>
+                  <p className="text-[11px] text-white/45 truncate">{f.note}</p>
+                </div>
+                <span className="text-[10.5px] font-mono shrink-0" style={{ color: f.state === "clear" ? EMERALD : "rgba(255,255,255,0.5)" }}>{f.state}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="rounded-xl border px-4 py-3 flex items-center gap-3" style={{ borderColor: `${ROSE}44`, background: `${ROSE}12` }}>
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: ROSE, boxShadow: `0 0 10px ${ROSE}` }} />
+            <p className="text-[12.5px] text-white/80"><strong className="text-white">Merge held</strong> until the 2 flagged files are signed off by a named reviewer.</p>
+          </div>
+        </div>
       </div>
-      <style>{`@keyframes traceFlow { 0% { transform: translateY(-140%); } 100% { transform: translateY(340%); } }`}</style>
+      <p className="relative text-center text-[10.5px] font-mono text-white/45 mt-3">An example of one pull request check · <Link href="/demo" className="underline underline-offset-2 text-white/70">scan a sample app yourself</Link></p>
     </div>
   );
 }
@@ -334,7 +343,7 @@ function LanguageMarquee() {
 
 function HeroSection({ evidence }: { evidence: LandingEvidence }) {
   return (
-    <section onPointerMove={heroPointer} className="relative flex flex-col items-center text-center px-5 pt-[8.5rem] lg:pt-[10rem] pb-16 overflow-hidden" style={{ background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${CYAN}16, transparent 58%), ${INK}` }}>
+    <section onPointerMove={heroPointer} className="relative flex flex-col items-center justify-center text-center px-5 pt-[9.5rem] lg:pt-[11.5rem] pb-16 overflow-hidden" style={{ background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${CYAN}16, transparent 58%), ${INK}` }}>
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <div className="mk-blob-1 absolute -top-40 -left-24 w-[30rem] h-[30rem] rounded-full blur-[140px]" style={{ background: CYAN, opacity: 0.16 }} />
         <div className="mk-blob-2 absolute -top-24 -right-24 w-[26rem] h-[26rem] rounded-full blur-[140px]" style={{ background: VIOLET, opacity: 0.14 }} />
@@ -343,33 +352,38 @@ function HeroSection({ evidence }: { evidence: LandingEvidence }) {
         <div className="absolute bottom-0 left-0 right-0 h-52" style={{ background: `linear-gradient(to top, ${INK}, transparent)` }} />
       </div>
 
-      <Reveal className="relative w-full max-w-4xl mx-auto space-y-6">
-        <Eyebrow><span className="w-1.5 h-1.5 rounded-full" style={{ background: CYAN, boxShadow: `0 0 8px ${CYAN}` }} />One platform for application security, code provenance and AI governance</Eyebrow>
-        <h1 className="text-[2.7rem] min-[400px]:text-5xl sm:text-6xl lg:text-7xl font-black text-white tracking-tight leading-[1.04]" style={{ textShadow: "0 4px 40px rgba(0,0,0,0.7)" }}>
-          <Words text="Secure Every Pull Request." /><br />
-          <span className="mk-sheen mk-rise mk-underline" style={{ display: "inline-block", "--i": 4, backgroundImage: `linear-gradient(90deg, ${CYAN}, #a78bfa, #67e8f9, ${CYAN})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" } as React.CSSProperties}>Establish Trust in Every Release.</span>
-        </h1>
-        <p className="text-lg sm:text-xl text-white/65 max-w-2xl mx-auto leading-relaxed">
-          Discover vulnerabilities, trace real attack paths across files, detect exposed secrets and govern AI-generated code.
-        </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-          <Link href="/login?mode=signup" className="mk-btn flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm transition-all active:scale-[0.98] text-[#050810]"
-            style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 6px 32px ${CYAN}66` }}
-            onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(-2px)"; el.style.boxShadow = `0 10px 40px ${CYAN}88`; }}
-            onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(0)"; el.style.boxShadow = `0 6px 32px ${CYAN}66`; }}>
-            Try TrustLedger Free <ArrowRightIcon size={15} />
-          </Link>
-          <Link href="/demo" className="flex items-center gap-2 px-6 py-3.5 rounded-xl text-white/80 font-semibold text-sm transition-all border hover:text-white/95"
-            style={{ borderColor: "rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.06)" }}
-            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.32)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.09)"; }}
-            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.18)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.06)"; }}>
-            Watch Product Demo
-          </Link>
-        </div>
-        <p className="text-[12.5px] text-white/50">
-          Measured on {evidence.labelledCases.toLocaleString()} labelled benchmark samples: {(evidence.pooledTpr * 100).toFixed(0)}% of vulnerabilities found, {(evidence.pooledFpr * 100).toFixed(1)}% of safe samples flagged. <Link href="/benchmarks" className="underline underline-offset-2 text-white/75 hover:text-white">See the full report</Link>
-        </p>
-      </Reveal>
+      <div className="relative w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-[1.12fr_1fr] gap-12 lg:gap-12 xl:gap-16 items-center">
+        <Reveal className="min-w-0 space-y-6 lg:text-left">
+          <Eyebrow><span className="w-1.5 h-1.5 rounded-full" style={{ background: CYAN, boxShadow: `0 0 8px ${CYAN}` }} />One platform for application security, code provenance and AI governance</Eyebrow>
+          <h1 className="text-[2.6rem] min-[400px]:text-5xl sm:text-6xl lg:text-[3.25rem] xl:text-[3.85rem] font-black text-white tracking-tight leading-[1.05]" style={{ textShadow: "0 4px 40px rgba(0,0,0,0.7)" }}>
+            <Words text="Secure Every Pull Request." /><br />
+            <span className="mk-sheen mk-rise mk-underline" style={{ display: "inline-block", "--i": 4, backgroundImage: `linear-gradient(90deg, ${CYAN}, #a78bfa, #67e8f9, ${CYAN})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" } as React.CSSProperties}>Establish Trust in Every Release.</span>
+          </h1>
+          <p className="text-lg sm:text-xl text-white/65 max-w-xl mx-auto lg:mx-0 leading-relaxed">
+            Discover vulnerabilities, trace real attack paths across files, detect exposed secrets and govern AI-generated code.
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
+            <Link href="/login?mode=signup" className="mk-btn flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm transition-all active:scale-[0.98] text-[#050810]"
+              style={{ background: `linear-gradient(135deg, #67e8f9, ${CYAN})`, boxShadow: `0 6px 32px ${CYAN}66` }}
+              onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(-2px)"; el.style.boxShadow = `0 10px 40px ${CYAN}88`; }}
+              onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.transform = "translateY(0)"; el.style.boxShadow = `0 6px 32px ${CYAN}66`; }}>
+              Try TrustLedger Free <ArrowRightIcon size={15} />
+            </Link>
+            <Link href="/demo" className="flex items-center gap-2 px-6 py-3.5 rounded-xl text-white/80 font-semibold text-sm transition-all border hover:text-white/95"
+              style={{ borderColor: "rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.06)" }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.32)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.09)"; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.18)"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.06)"; }}>
+              Watch Product Demo
+            </Link>
+          </div>
+          <p className="text-[12.5px] text-white/50">
+            Measured on {evidence.labelledCases.toLocaleString()} labelled benchmark samples: {(evidence.pooledTpr * 100).toFixed(0)}% of vulnerabilities found, {(evidence.pooledFpr * 100).toFixed(1)}% of safe samples flagged. <Link href="/benchmarks" className="underline underline-offset-2 text-white/75 hover:text-white">See the full report</Link>
+          </p>
+        </Reveal>
+        <Reveal delay={150} className="min-w-0 w-full max-w-xl mx-auto lg:max-w-none">
+          <PrCheckVisual />
+        </Reveal>
+      </div>
 
       <Reveal delay={200} className="relative mt-14 w-full">
         <ReleasePath />
@@ -403,74 +417,6 @@ function HeroSection({ evidence }: { evidence: LandingEvidence }) {
 }
 
 
-
-// ── Proof: the trace next to "them vs us" ───────────────────────────────────
-
-function ProofSection() {
-  return (
-    <section id="why" className="py-24 px-5" style={{ background: `radial-gradient(ellipse 70% 50% at 50% 0%, ${ROSE}0a, transparent 65%), ${INK}` }}>
-      <div className="max-w-6xl mx-auto">
-        <Reveal className="text-center mb-14">
-          <Eyebrow color={ROSE}>Why TrustLedger</Eyebrow>
-          <h2 className="text-4xl sm:text-5xl font-black text-white mt-4 tracking-tight">Proof, <span style={{ color: ROSE }}>not a pattern match</span></h2>
-          <p className="text-white/60 mt-3 text-lg max-w-2xl mx-auto">Every finding comes with the path an attacker's value takes to the dangerous call — so reviewers spend their time on judgment calls, not on re-deriving whether it's real.</p>
-        </Reveal>
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.05fr] gap-8 items-start">
-          <Reveal className="min-w-0 lg:sticky lg:top-24">
-            <TraceVisual />
-          </Reveal>
-          <div className="min-w-0 space-y-3.5">
-            {WHY_ROWS.map((row, i) => (
-              <Reveal key={row.vs} delay={i * 70}>
-                <div className="rounded-2xl border p-5" style={{ borderColor: "rgba(255,255,255,0.11)", background: "rgba(255,255,255,0.035)" }}>
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-white/40 font-mono mb-3">vs {row.vs}</p>
-                  <div className="flex gap-2.5 mb-2.5">
-                    <span className="mt-0.5 shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black" style={{ color: "rgba(255,255,255,0.45)", background: "rgba(255,255,255,0.07)" }}>✕</span>
-                    <p className="text-[13px] text-white/50 leading-relaxed">{row.them}</p>
-                  </div>
-                  <div className="flex gap-2.5">
-                    <span className="mt-0.5 shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black" style={{ color: row.accent, background: `${row.accent}22` }}>✓</span>
-                    <p className="text-[13.5px] text-white/85 leading-relaxed">{row.us}</p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// ── FAQ ──────────────────────────────────────────────────────────────────────
-
-function FaqSection() {
-  return (
-    <section id="faq" className="py-24 px-5" style={{ background: SURFACE }}>
-      <div className="max-w-3xl mx-auto">
-        <Reveal className="text-center mb-12">
-          <Eyebrow>FAQ</Eyebrow>
-          <h2 className="text-4xl font-black text-white mt-4 tracking-tight">Questions teams ask first</h2>
-        </Reveal>
-        <div className="space-y-3">
-          {FAQS.map((f, i) => (
-            <Reveal key={f.q} delay={i * 50}>
-              <details className="group rounded-2xl border transition-colors open:bg-white/[0.045]" style={{ borderColor: "rgba(255,255,255,0.11)", background: "rgba(255,255,255,0.03)" }}>
-                <summary className="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                  <span className="font-semibold text-white/90 text-[15px]">{f.q}</span>
-                  <span className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200 group-open:rotate-45" style={{ color: CYAN, background: `${CYAN}14`, border: `1px solid ${CYAN}33` }}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                  </span>
-                </summary>
-                <p className="mk-answer px-5 pb-5 -mt-1 text-sm text-white/65 leading-relaxed">{f.a}</p>
-              </details>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 // ── Pillars: tabbed, equal-weight platform overview ─────────────────────────
 
@@ -723,47 +669,177 @@ const DASH_GROUPS: { name: string; color: string; pages: { name: string; desc: s
   ] },
 ];
 
-/** Three columns of group cards, balanced by page count, so the section reads as a grid and not a ragged list. */
-const DASH_COLUMNS = [["Overview", "Compliance"], ["Code Risk", "AI Intel"], ["Audit", "Threats"]];
+/** A small animated sketch of what each dashboard group looks like. Illustrative: the shapes and numbers are examples, never a customer's data. */
+function GroupPreview({ group, color }: { group: string; color: string }) {
+  const chip = (text: string, tone: string) => (
+    <span className="text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded font-mono shrink-0" style={{ color: tone, background: `${tone}1f` }}>{text}</span>
+  );
+  const row = "flex items-center gap-3 rounded-xl border px-3.5 py-2.5";
+  const rowStyle = { borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.03)" } as const;
 
+  if (group === "Overview") {
+    const c = 2 * Math.PI * 48;
+    return (
+      <div className="flex flex-wrap items-center gap-8">
+        <svg width="132" height="132" viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" />
+          <circle className="tl-ring-draw" cx="60" cy="60" r="48" fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${c * 0.78} ${c}`} transform="rotate(-90 60 60)" />
+          <text x="60" y="63" textAnchor="middle" fill="#fff" fontSize="30" fontWeight="900">78</text>
+          <text x="60" y="80" textAnchor="middle" fill="rgba(255,255,255,0.45)" fontSize="9">Trust Score</text>
+        </svg>
+        <div className="flex-1 min-w-[12rem] space-y-3">
+          <svg width="100%" height="54" viewBox="0 0 220 54" preserveAspectRatio="none" aria-hidden="true">
+            <path className="tl-fade" d="M0,44 L30,38 L60,40 L90,28 L120,30 L150,18 L180,20 L220,8 L220,54 L0,54 Z" fill={`${color}22`} />
+            <path className="tl-line" pathLength={1} d="M0,44 L30,38 L60,40 L90,28 L120,30 L150,18 L180,20 L220,8" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <div className="grid grid-cols-3 gap-2">
+            {[["Reviewed", "42%"], ["Scanned", "100%"], ["Overdue", "3"]].map(([l, v]) => (
+              <div key={l} className="mk-drop rounded-lg border px-2.5 py-2" style={rowStyle}>
+                <p className="text-base font-black font-mono text-white">{v}</p>
+                <p className="text-[10px] text-white/45">{l}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (group === "Threats") {
+    return (
+      <ul className="tl-stagger space-y-2">
+        {[["CRITICAL", ROSE, "Unattested CRITICAL file in billing", "SLA · 18 h left"], ["HIGH", ORANGE, "Policy breach: secret in a merged PR", "SLA · 2 d left"], ["MEDIUM", AMBER, "Known-exploited pattern found in 2 repos", "SLA · 6 d left"]].map(([sev, tone, t, sla]) => (
+          <li key={t} className={row} style={rowStyle}>{chip(sev, tone)}<span className="text-[13px] text-white/85 flex-1 min-w-0 truncate">{t}</span><span className="text-[11px] font-mono text-white/40 shrink-0">{sla}</span></li>
+        ))}
+      </ul>
+    );
+  }
+
+  if (group === "Code Risk") {
+    const steps: [string, string, string][] = [["SOURCE", "req.query.range", CYAN], ["CALL", "buildQuery(range)", SKY], ["CROSS-FILE", "→ db/export.ts", AMBER], ["SINK", "db.query(sql)", ROSE]];
+    return (
+      <div className="grid sm:grid-cols-2 gap-5">
+        <ol className="space-y-0">
+          {steps.map(([k, l, tone], i) => (
+            <li key={k} className="mk-step relative pl-6 pb-3" style={{ animationDelay: `${i * 160}ms` }}>
+              {i < steps.length - 1 && <span className="mk-trace-line absolute left-[5px] top-3 bottom-0 w-px" style={{ background: `linear-gradient(${tone}, rgba(255,255,255,0.12))`, animationDelay: `${i * 160}ms` }} />}
+              <span className="absolute left-0 top-1 w-[11px] h-[11px] rounded-full border-2" style={{ borderColor: tone, background: SURFACE }} />
+              <p className="text-[9.5px] font-bold font-mono tracking-wider" style={{ color: tone }}>{k}</p>
+              <p className="text-[12.5px] font-mono text-white/80">{l}</p>
+            </li>
+          ))}
+        </ol>
+        <ul className="tl-stagger space-y-2">
+          {[["billing-api #482", "CRITICAL", ROSE], ["web-app #477", "MEDIUM", AMBER], ["auth-service #473", "LOW", EMERALD]].map(([r, sev, tone]) => (
+            <li key={r} className={row} style={rowStyle}><span className="text-[12.5px] font-mono text-white/80 flex-1 truncate">{r}</span>{chip(sev, tone)}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  if (group === "Compliance") {
+    return (
+      <ul className="space-y-3">
+        {[["SOC 2 · CC8.1 change management", 92], ["EU AI Act · Art. 9 risk management", 74], ["PCI-DSS · 6.4 custom code review", 100]].map(([l, v], i) => (
+          <li key={l as string} className="mk-drop" style={{ animationDelay: `${i * 130}ms` }}>
+            <div className="flex items-center justify-between text-[12.5px] mb-1.5"><span className="text-white/80">{l}</span><span className="font-mono font-bold" style={{ color }}>{v}%</span></div>
+            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="tl-grow h-full rounded-full" style={{ width: `${v}%`, background: color, ["--i" as string]: i + 1 } as React.CSSProperties} /></div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  if (group === "Audit") {
+    return (
+      <div className="flex items-stretch gap-2 overflow-x-auto pb-1">
+        {[["#3607", "9f3c…a1b2"], ["#3608", "04de…77c0"], ["#3609", "b81a…f3e5"], ["#3610", "7b1e…c9d2"]].map(([n, h], i) => (
+          <div key={n} className="flex items-center gap-2 shrink-0">
+            <div className="mk-step rounded-xl border px-3.5 py-3 min-w-[7.5rem]" style={{ ...rowStyle, animationDelay: `${i * 170}ms`, borderColor: `${color}44` }}>
+              <p className="text-[11px] font-mono text-white/45">entry {n}</p>
+              <p className="text-[12.5px] font-mono text-white/85 mt-0.5">{h}</p>
+              <p className="text-[10.5px] font-bold mt-1.5" style={{ color: EMERALD }}>✓ signed</p>
+            </div>
+            {i < 3 && <span className="text-white/30" aria-hidden="true">→</span>}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // AI Intel
+  return (
+    <ul className="space-y-3">
+      {[["Copilot", 34, color], ["Cursor", 28, color], ["Claude", 21, color], ["Unapproved tool", 9, ROSE]].map(([l, v, tone], i) => (
+        <li key={l as string} className="mk-drop" style={{ animationDelay: `${i * 130}ms` }}>
+          <div className="flex items-center justify-between text-[12.5px] mb-1.5"><span className="text-white/80">{l}{tone === ROSE ? <span className="ml-2">{chip("flagged", ROSE)}</span> : null}</span><span className="font-mono font-bold" style={{ color: tone as string }}>{v}% of AI-written lines</span></div>
+          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="tl-grow h-full rounded-full" style={{ width: `${(v as number) * 2.4}%`, background: tone as string, ["--i" as string]: i + 1 } as React.CSSProperties} /></div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The dashboard as a window: the real sidebar (every group and page) on the left, and what the chosen page is for, with a sketch of it, on the right. */
 function DashboardSection() {
-  const byName = new Map(DASH_GROUPS.map(g => [g.name, g]));
+  const [sel, setSel] = useState({ g: 0, p: 0 });
+  const group = DASH_GROUPS[sel.g];
+  const page = group.pages[sel.p];
   return (
     <section id="dashboard" className="py-24 px-5" style={{ background: `radial-gradient(ellipse 70% 45% at 50% 0%, ${CYAN}0d, transparent 65%), ${SURFACE}` }}>
       <div className="max-w-6xl mx-auto">
         <Reveal className="text-center mb-12">
           <Eyebrow>Inside the dashboard</Eyebrow>
           <h2 className="text-4xl font-black text-white mt-4 tracking-tight">Every page, in one line</h2>
-          <p className="text-white/60 mt-3 max-w-xl mx-auto text-lg">What you will find in the sidebar once you connect a repository.</p>
+          <p className="text-white/60 mt-3 max-w-xl mx-auto text-lg">What you will find in the sidebar once you connect a repository. Pick a page to see what it is for.</p>
         </Reveal>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
-          {DASH_COLUMNS.map((col, ci) => (
-            <div key={ci} className="flex flex-col gap-5">
-              {col.map(name => {
-                const g = byName.get(name)!;
-                return (
-                  <Reveal key={g.name} delay={ci * 70}>
-                    <div className="rounded-2xl border overflow-hidden" style={{ borderColor: `${g.color}33`, background: "rgba(255,255,255,0.035)", boxShadow: `inset 0 1px 0 ${g.color}40, 0 18px 40px rgba(0,0,0,0.25)` }}>
-                      <div className="flex items-center gap-2.5 px-5 py-3.5 border-b" style={{ borderColor: "rgba(255,255,255,0.07)", background: `linear-gradient(90deg, ${g.color}1a, transparent)` }}>
-                        <span className="w-2 h-2 rounded-full" style={{ background: g.color, boxShadow: `0 0 10px ${g.color}` }} />
-                        <p className="text-[11px] font-bold uppercase tracking-widest font-mono" style={{ color: g.color }}>{g.name}</p>
-                        <span className="ml-auto text-[11px] font-mono text-white/35">{g.pages.length} {g.pages.length === 1 ? "page" : "pages"}</span>
-                      </div>
-                      <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-                        {g.pages.map(pg => (
-                          <li key={pg.name} className="px-5 py-3.5" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-                            <p className="text-sm font-bold text-white">{pg.name}</p>
-                            <p className="text-[13px] text-white/65 leading-snug mt-0.5">{pg.desc}</p>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </Reveal>
-                );
-              })}
+
+        <Reveal delay={100}>
+          <div className="grid lg:grid-cols-[17.5rem_1fr] rounded-3xl border overflow-hidden" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.94), rgba(6,10,18,0.97))", boxShadow: "0 40px 100px rgba(0,0,0,0.5)" }}>
+            <nav aria-label="Dashboard pages" className="max-h-[26rem] lg:max-h-[34rem] overflow-auto p-3 sm:p-4 border-b lg:border-b-0 lg:border-r" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.025)" }}>
+              {DASH_GROUPS.map((g, gi) => (
+                <div key={g.name} className="mb-3 last:mb-0">
+                  <p className="flex items-center gap-2 px-2 pb-1.5 text-[10.5px] font-bold uppercase tracking-widest font-mono" style={{ color: g.color }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: g.color, boxShadow: `0 0 8px ${g.color}` }} />{g.name}
+                  </p>
+                  <ul className="space-y-0.5">
+                    {g.pages.map((pg, pi) => {
+                      const on = sel.g === gi && sel.p === pi;
+                      return (
+                        <li key={pg.name}>
+                          <button type="button" aria-current={on ? "page" : undefined} onClick={() => setSel({ g: gi, p: pi })}
+                            className="w-full text-left px-3 py-2 rounded-lg text-[13.5px] font-medium transition-all hover:bg-white/[0.06] hover:translate-x-0.5"
+                            style={{ background: on ? `${g.color}1f` : undefined, color: on ? "#fff" : "rgba(255,255,255,0.62)", boxShadow: on ? `inset 2px 0 0 ${g.color}` : undefined }}>
+                            {pg.name}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+
+            <div className="min-w-0 p-5 sm:p-8" aria-live="polite">
+              <div className="flex items-center gap-2 mb-6">
+                <span className="flex gap-1.5"><i className="w-2.5 h-2.5 rounded-full" style={{ background: `${ROSE}80` }} /><i className="w-2.5 h-2.5 rounded-full" style={{ background: `${AMBER}80` }} /><i className="w-2.5 h-2.5 rounded-full" style={{ background: `${EMERALD}80` }} /></span>
+                <span className="text-[11.5px] font-mono text-white/45 truncate">trustledger / {group.name.toLowerCase()} / {page.name.toLowerCase()}</span>
+                <span className="ml-auto text-[10.5px] font-mono text-white/35 shrink-0">illustrative preview</span>
+              </div>
+              <div key={`${sel.g}-${sel.p}`}>
+                <div className="mk-rise" style={{ ["--i" as string]: 0 } as React.CSSProperties}>
+                  <p className="text-[11px] font-bold uppercase tracking-widest font-mono mb-2" style={{ color: group.color }}>{group.name}</p>
+                  <h3 className="text-3xl font-black text-white tracking-tight">{page.name}</h3>
+                  <p className="text-white/70 leading-relaxed mt-3 max-w-2xl">{page.desc}</p>
+                </div>
+                <div className="mk-rise mt-8 rounded-2xl border p-5 sm:p-6" style={{ ["--i" as string]: 1, borderColor: `${group.color}33`, background: `linear-gradient(180deg, ${group.color}0d, rgba(255,255,255,0.02))` } as React.CSSProperties}>
+                  <GroupPreview group={group.name} color={group.color} />
+                </div>
+              </div>
             </div>
-          ))}
-        </div>
+          </div>
+        </Reveal>
       </div>
     </section>
   );
@@ -809,8 +885,8 @@ function ExploreSection() {
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 /**
- * Kept short on purpose: what it is (hero), everything it covers (the pillar tabs and a one-line list of every dashboard page), how to start, why it differs,
- * where to go deeper (the site's tabs), common questions, and the call to action. The engine internals, pipeline,
+ * Kept short on purpose: what it is (hero), everything it covers (the pillar tabs and a one-line list of every dashboard page), how to start,
+ * where to go deeper (the site's tabs), and the call to action. The engine internals, pipeline,
  * benchmark results, language and framework lists, and the trust details live in Docs, Benchmarks, Live demo and
  * the Trust Center.
  */
@@ -831,11 +907,8 @@ export default function LandingClient({ evidence }: { evidence: LandingEvidence 
       <Divider />
       <HowItWorksSection />
       <Divider />
-      <ProofSection />
-      <Divider />
       <ExploreSection />
       <Divider />
-      <FaqSection />
       <CTASection />
       <SiteFooter />
     </div>

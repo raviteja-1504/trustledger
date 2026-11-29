@@ -4,7 +4,7 @@
  */
 import fs from "fs";
 import path from "path";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
@@ -58,11 +58,45 @@ describe("home page: the same words and links, now moving", () => {
       expect(names.filter(n => n === short).length).toBe(2 * LANGUAGE_ENGINES.filter(l => l.short === short).length);
     }
   });
-  it("the FAQ still lists every question, and its answers ease in when opened", () => {
+  it("has no FAQ and no 'Why TrustLedger' section", () => {
     const { container } = render(<LandingClient evidence={evidence} />);
-    const details = container.querySelectorAll("#faq details");
-    expect(details.length).toBeGreaterThanOrEqual(5);
-    details.forEach(d => expect(d.querySelector("p.mk-answer")).not.toBeNull());
+    expect(container.querySelector("#faq")).toBeNull();
+    expect(container.querySelector("#why")).toBeNull();
+    expect(screen.queryByText("Questions teams ask first")).toBeNull();
+    expect(screen.queryByText("Why TrustLedger")).toBeNull();
+    expect(container.querySelector("details")).toBeNull();
+  });
+  it("keeps the sections it still has, in order", () => {
+    const { container } = render(<LandingClient evidence={evidence} />);
+    const ids = Array.from(container.querySelectorAll("section[id]")).map(e => e.id);
+    for (const id of ["simulator", "platform", "dashboard", "explore"]) expect(ids).toContain(id);
+    expect(ids.indexOf("simulator")).toBeLessThan(ids.indexOf("platform"));
+    expect(ids.indexOf("platform")).toBeLessThan(ids.indexOf("dashboard"));
+    expect(ids.indexOf("dashboard")).toBeLessThan(ids.indexOf("explore"));
+  });
+  it("the Release Path's first stage is GitHub only", () => {
+    const { container } = render(<LandingClient evidence={evidence} />);
+    const open = container.querySelector('li[data-stage="open"]') as HTMLElement;
+    expect(open.textContent).toContain("Opened on GitHub");
+    expect(open.textContent).not.toMatch(/GitLab|Bitbucket/);
+  });
+  it("the hero card is decorative motion over real content: chips are hidden from assistive technology", () => {
+    const { container } = render(<LandingClient evidence={evidence} />);
+    const chips = container.querySelectorAll(".mk-chip");
+    expect(chips.length).toBeGreaterThanOrEqual(3);
+    chips.forEach(c => expect(c).toHaveAttribute("aria-hidden", "true"));
+    expect(container.querySelector(".mk-scan")).toHaveAttribute("aria-hidden", "true");
+  });
+  it("the pull-request check card sits beside the headline, with the Release Path below it", () => {
+    const { container } = render(<LandingClient evidence={evidence} />);
+    const card = container.querySelector(".tl-tilt") as HTMLElement;
+    const path = container.querySelector('ol[aria-label="The stages one pull request passes through"]')!;
+    expect(card).not.toBeNull();
+    expect(within(card).getByText("TrustLedger check · pull request")).toBeInTheDocument();
+    expect(within(card).getByText("Add CSV export to billing")).toBeInTheDocument();
+    expect(within(card).getByText(/Merge held/)).toBeInTheDocument();
+    // the card comes first in the page, the stages after it
+    expect(card.compareDocumentPosition(path) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("the hero tells its story as six stages, in order, and says it is an illustration", () => {
     const { container } = render(<LandingClient evidence={evidence} />);
@@ -84,6 +118,39 @@ describe("home page: the same words and links, now moving", () => {
   it("the closing call to action and the explore tiles still link where they did", () => {
     render(<LandingClient evidence={evidence} />);
     expect(screen.getAllByRole("link", { name: /Try the live demo/ })[0]).toHaveAttribute("href", "/demo");
+  });
+});
+
+describe("Inside the dashboard: the page explorer", () => {
+  const nav = () => screen.getByRole("navigation", { name: "Dashboard pages" });
+  it("lists every group and every page of the dashboard, with the first page open", () => {
+    render(<LandingClient evidence={evidence} />);
+    const pages = within(nav()).getAllByRole("button").map(b => b.textContent);
+    expect(pages).toEqual(["Overview", "Analytics", "TrustScore™", "Threats", "Scan History", "Secrets", "Dependencies", "API Security", "Compliance", "SLA Dashboard", "Risk Register", "Audit Trail", "Reports", "Trace", "Rule Catalog", "Shadow AI"]);
+    expect(within(nav()).getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav()).getAllByRole("button").filter(b => b.getAttribute("aria-current") === "page")).toHaveLength(1);
+  });
+  it("choosing a page shows what it is for, with the page's own description", () => {
+    const { container } = render(<LandingClient evidence={evidence} />);
+    fireEvent.click(within(nav()).getByRole("button", { name: "Audit Trail" }));
+    expect(within(nav()).getByRole("button", { name: "Audit Trail" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav()).getByRole("button", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    const panel = container.querySelector("#dashboard [aria-live=polite]") as HTMLElement;
+    expect(within(panel).getByRole("heading", { name: "Audit Trail" })).toBeInTheDocument();
+    expect(panel).toHaveTextContent("An immutable record of every attestation, scan and override.");
+    expect(panel).toHaveTextContent("trustledger / audit / audit trail");
+    expect(panel).toHaveTextContent("illustrative preview");
+  });
+  it("every page can be opened, and each group draws its own sketch", () => {
+    const { container } = render(<LandingClient evidence={evidence} />);
+    const seen = new Set<string>();
+    for (const b of within(nav()).getAllByRole("button")) {
+      fireEvent.click(b);
+      const panel = container.querySelector("#dashboard [aria-live=polite]") as HTMLElement;
+      expect(within(panel).getByRole("heading", { level: 3 })).toHaveTextContent(b.textContent!);
+      seen.add(panel.querySelector("div.mk-rise:nth-of-type(2), div.mk-rise + div.mk-rise")?.innerHTML.slice(0, 60) ?? "");
+    }
+    expect(seen.size).toBeGreaterThan(4);   // the six groups look different from one another
   });
 });
 
