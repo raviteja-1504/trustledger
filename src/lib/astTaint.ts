@@ -1470,7 +1470,10 @@ function emitterEvent(n: ts.Node, methods: ReadonlySet<string>): { emitter: stri
  * key middleware writes and a later handler reads (`capture` sets `res.locals.term = req.query.term`). */
 function resLocalsKey(path: string | null | undefined): string | null {
   const m = path ? /^(?:res|response|reply|resp)\.locals\.(\w+)/.exec(path) : null;
-  return m ? `res.locals.${m[1]}` : null;
+  if (m) return `res.locals.${m[1]}`;
+  // the other per-request store: a property a middleware hangs on the request (`req.cmd = req.query.cmd`) and a handler reads (`req.cmd`)
+  const r = path ? /^(?:req|request)\.(\w+)$/.exec(path) : null;
+  return r ? `req.prop.${r[1]}` : null;
 }
 
 const LLM_COMPLETION_RE = /\.(?:chat\.completions\.create|completions\.create|responses\.create|messages\.create|generateContent)$/;
@@ -1576,6 +1579,20 @@ function makeTaintMask(propagating: Map<string, ParamShape[]>, sticky?: Map<stri
       if (ts.isIdentifier(expr.expression) && PASSTHROUGH_NEW.has(expr.expression.text) && expr.arguments) {
         return expr.arguments.reduce((m, a) => (isFunctionExpr(a) ? m : m | taintMask(a, env)), 0);
       }
+      // `new Promise((resolve) => resolve(x))`: what it resolves with is whatever the executor passes to its first parameter
+      if (ts.isIdentifier(expr.expression) && expr.expression.text === "Promise" && expr.arguments?.[0]) {
+        const exec = unwrapExpr(expr.arguments[0]);
+        if (!ts.isArrowFunction(exec) && !ts.isFunctionExpression(exec)) return 0;
+        const resolver = exec.parameters[0] && ts.isIdentifier(exec.parameters[0].name) ? exec.parameters[0].name.text : null;
+        if (!resolver) return 0;
+        let m = 0;
+        const find = (n: ts.Node) => {
+          if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === resolver && n.arguments[0]) m |= taintMask(n.arguments[0], env);
+          ts.forEachChild(n, find);
+        };
+        find(exec.body);
+        return m;
+      }
       return 0;
     }
     if (ts.isCallExpression(expr)) {
@@ -1674,7 +1691,11 @@ function makeTaintMask(propagating: Map<string, ParamShape[]>, sticky?: Map<stri
         for (const shape of shapes) {
           // a function that returns request input it reads itself: tainted whatever the arguments are
           if (shape.index < 0) { m |= shape.mask ?? ALL; continue; }
-          for (const a of argsForShape(expr.arguments, shape)) m |= taintMask(a, env) & (shape.mask ?? ALL);
+          for (const a of argsForShape(expr.arguments, shape)) {
+            m |= taintMask(a, env) & (shape.mask ?? ALL);
+            // the request passed whole to a helper (in another file) that reads input off its parameter
+            if (shape.sourceFieldMask && ts.isIdentifier(a) && SOURCE_ROOTS.has(a.text)) m |= shape.sourceFieldMask;
+          }
         }
         if (m) return m;
       }
@@ -1746,7 +1767,9 @@ interface LocalFn {
 // `mask` (only set on entries of a `propagating` map, never on a bare
 // parameter list) is the sink classes that still survive from this
 // parameter to the function's return value; absent means ALL.
-export interface ParamShape { name: string; index: number; isRest: boolean; mask?: number }
+/** `sourceFieldMask` (cross-file summaries only): the classes of request input the function RETURNS after reading it off this parameter
+ * (`function pick(r) { return r.query.cmd }`), which a caller triggers by passing a bare `req` -- see the source-field rule in makeTaintMask. */
+export interface ParamShape { name: string; index: number; isRest: boolean; mask?: number; sourceFieldMask?: number }
 
 /** Which of `args` correspond to `shape`: exactly one arg for a fixed
  * param, every arg from `shape.index` onward for a rest param. */
@@ -1781,8 +1804,63 @@ const OBJECT_ALIASES = new WeakMap<Env, Map<string, string>>();
  * identifier the old env never had a value for. Confirmed by direct trace
  * of the pre-fix code, not a hypothetical.
  */
+/**
+ * Out-parameter effects of a same-file function: `function fill(o, v) { o.cmd = v; }` leaves the caller's `o` holding `v`.
+ * Each effect says "the argument at `target` now also holds whatever the argument at `source` holds". Found by reading the body for a
+ * write into a parameter (`p.x = e`, `p[k] = e`, `p.push(e)`) whose value mentions another parameter; cached per file.
+ */
+interface OutParamEffect { target: number; source: number }
+const OUT_PARAM_EFFECTS = new WeakMap<ts.SourceFile, Map<string, OutParamEffect[]>>();
+function outParamEffectsOf(sf: ts.SourceFile): Map<string, OutParamEffect[]> {
+  const cached = OUT_PARAM_EFFECTS.get(sf);
+  if (cached) return cached;
+  const out = new Map<string, OutParamEffect[]>();
+  for (const [name, fn] of collectLocalFunctions(sf)) {
+    if (fn.isMethod) continue;
+    const names = fn.params.map(p => (ts.isIdentifier(p.name) ? p.name.text : null));
+    if (names.length < 2) continue;
+    const effects: OutParamEffect[] = [];
+    const mentions = (e: ts.Node): number[] => {
+      const hit = new Set<number>();
+      const walk = (n: ts.Node) => { if (ts.isIdentifier(n)) { const i = names.indexOf(n.text); if (i >= 0) hit.add(i); } ts.forEachChild(n, walk); };
+      walk(e);
+      return [...hit];
+    };
+    const record = (target: ts.Expression, value: ts.Node) => {
+      const root = rootIdentifier(target);
+      const t = root ? names.indexOf(root.text) : -1;
+      if (t < 0) return;
+      for (const src of mentions(value)) if (src !== t && !effects.some(x => x.target === t && x.source === src)) effects.push({ target: t, source: src });
+    };
+    const visit = (n: ts.Node) => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && (ts.isPropertyAccessExpression(n.left) || ts.isElementAccessExpression(n.left))) {
+        record(n.left, n.right);
+      } else if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && MUTATING_METHODS.has(n.expression.name.text)) {
+        for (const a of n.arguments) if (!isFunctionExpr(a)) record(n.expression.expression, a);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(fn.body);
+    if (effects.length) out.set(name, effects);
+  }
+  OUT_PARAM_EFFECTS.set(sf, out);
+  return out;
+}
+
 function applyDeclAndAssign(node: ts.Node, env: Env, maskFn: TaintMaskFn): void {
   const aliases = OBJECT_ALIASES.get(env);
+  // `fill(o, req.query.cmd);` where fill writes its second parameter into its first: the caller's `o` now holds it
+  if (ts.isExpressionStatement(node)) {
+    const e = ts.isAwaitExpression(node.expression) ? node.expression.expression : node.expression;
+    if (ts.isCallExpression(e) && ts.isIdentifier(e.expression)) {
+      const effects = outParamEffectsOf(node.getSourceFile()).get(e.expression.text);
+      for (const fx of effects ?? []) {
+        const target = e.arguments[fx.target] && rootIdentifier(e.arguments[fx.target]);
+        const value = e.arguments[fx.source];
+        if (target && value && !isFunctionExpr(value)) env.set(target.text, (env.get(target.text) ?? 0) | maskFn(value, env));
+      }
+    }
+  }
   if (ts.isVariableStatement(node)) {
     for (const decl of node.declarationList.declarations) {
       if (!decl.initializer) continue;
@@ -2877,10 +2955,22 @@ export function computeExportTaintSummary(
     const sourceFile = presparsed ?? parseSourceFile(content, filePath);
     const localFns = collectLocalFunctions(sourceFile);
     const propagating = buildPropagatingMap(localFns, incoming);
+    // A helper that reads request input off its parameter (`pick(r) { return r.query.cmd }`) returns tainted data when a caller passes the
+    // request whole. That taint is lazy (never in the caller's env), so it is carried as its own mask on the parameter's shape.
+    const sourceFields = computeSourceFieldShapes(localFns, makeTaintMask(propagating));
     for (const [fnName, fn] of localFns) {
       if (fn.exportedNames.length === 0) continue;
-      const shapes = propagating.get(fnName);
-      if (!shapes || shapes.length === 0) continue;
+      let shapes = propagating.get(fnName) ?? [];
+      const sf = sourceFields.get(fnName);
+      if (sf) {
+        const merged = new Map<number, ParamShape>(shapes.map(s => [s.index, { ...s }]));
+        for (const [idx, mask] of sf) {
+          const own = merged.get(idx) ?? { ...(paramShapesOf(fn).find(s => s.index === idx) as ParamShape), mask: 0 };
+          merged.set(idx, { ...own, sourceFieldMask: mask });
+        }
+        shapes = [...merged.values()].sort((a, b) => a.index - b.index);
+      }
+      if (shapes.length === 0) continue;
       for (const name of fn.exportedNames) summary.set(name, shapes);
     }
   } catch (err) {

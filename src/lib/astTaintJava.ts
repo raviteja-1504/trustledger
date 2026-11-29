@@ -1084,7 +1084,14 @@ function primaryPrefixInfo(prefix: CstNode, env: Env, ctx: EngineCtx, rootIsCall
 function assignmentTargetKey(lhsUnary: CstNode | undefined, env: Env, ctx: EngineCtx): string | null {
   const primary = lhsUnary ? firstNode(lhsUnary, "primary") : undefined;
   const prefix = primary ? firstNode(primary, "primaryPrefix") : undefined;
-  if (!prefix || allNodes(primary!, "primarySuffix").length !== 0) return null;
+  if (!prefix) return null;
+  // `this.cmd = ...`: the one suffix allowed is a plain field access (a dot and a name, no call or index)
+  const suffixes = allNodes(primary!, "primarySuffix");
+  if (suffixes.length === 1 && tokenKids(prefix, "This").length > 0 && tokenKids(suffixes[0], "Dot").length > 0 && !firstNode(suffixes[0], "methodInvocationSuffix")) {
+    const field = firstTok(suffixes[0], "Identifier");
+    return field ? `this.${field.image}` : null;
+  }
+  if (suffixes.length !== 0) return null;
   const { parts } = primaryPrefixInfo(prefix, env, ctx);
   if (parts.length === 0) return null;
   if (parts.length === 1) return parts[0];
@@ -1194,6 +1201,10 @@ function walkPrimaryChain(
     if (hasDot && dotId && !invocation) {
       // proof pass: `this.field` is state another method could have filled with input
       if (ctx.proof && prefixIsThis && calls === 0) chainTaint |= ALL;
+      // `this.cmd` read back after `this.cmd = input` (this method, or another that stored it): the field's own taint
+      if (prefixIsThis && calls === 0 && parts.length === 0 && nameParts.length === 0) {
+        chainTaint |= (env.get(`this.${dotId.image}`) ?? 0) | (!ctx.localNames?.has(dotId.image) ? (ctx.sticky.get(dotId.image) ?? 0) : 0);
+      }
       // A `.identifier` link with no immediate call -- extends the name for the NEXT call.
       receiverSoFar = nameParts[nameParts.length - 1];
       nameParts = [dotId.image];
@@ -1339,6 +1350,26 @@ function walkPrimaryChain(
           }
         }
         if (m) chainTaint |= m;
+      }
+      // `fill(list, request.getParameter("c"))` where fill stores its second parameter into its first: the caller's `list` now holds it
+      for (const callee of callees) {
+        for (const fx of outParamEffectsJava(callee)) {
+          const targetText = args[fx.target] ? tokensText(args[fx.target]).replace(/\s+/g, "") : "";
+          if (/^[A-Za-z_]\w*$/.test(targetText) && args[fx.source]) env.set(targetText, (env.get(targetText) ?? 0) | taintMask(args[fx.source], env, ctx));
+        }
+      }
+      // `withValue(request.getParameter("c"), v -> exec(v))`: a lambda handed to a local method that calls it with its other parameters
+      for (const callee of callees) {
+        for (const inv of callbackInvocationsJava(callee)) {
+          const lam = args[inv.callbackParam] ? soleLambda(args[inv.callbackParam]) : undefined;
+          if (!lam) continue;
+          const fed = inv.feeds.reduce((acc, i) => acc | (args[i] ? taintMask(args[i], env, ctx) & ALL : 0), 0);
+          if (fed) walkLambdaForSinks(lam, [fed, fed, fed], env, ctx);
+        }
+      }
+      // A getter: a local method that returns a field of the class (`return cmd;` / `return this.cmd;`) returns whatever input some method stored in it
+      if (ctx.sticky.size > 0) {
+        for (const callee of callees) for (const field of returnedFieldsJava(callee, ctx)) chainTaint |= ctx.sticky.get(field) ?? 0;
       }
       // Cross-file: another class's method that returns request input -- `scr.getTheParameter("x")` on a
       // `SeparateClassRequest scr = new SeparateClassRequest(request)` (see computeJavaSourceMethods)
@@ -2411,6 +2442,90 @@ function resolveCalleesJava(
     if (fit.length) c = fit;
   }
   return c;
+}
+
+/**
+ * Out-parameter effects of a local method: `static void fill(List<String> l, String v) { l.add(v); }` leaves the caller's list holding the value.
+ * Each effect says "the argument at `target` now also holds what the one at `source` holds". Found by reading the body for a store into a
+ * parameter (`p.add(e)`, `p.put(k, e)`, `p.append(e)`, `p[i] = e`, `p.f = e`) whose value mentions another parameter.
+ */
+interface OutParamEffectJava { target: number; source: number }
+const OUT_PARAM_EFFECTS_JAVA = new WeakMap<LocalMethod, OutParamEffectJava[]>();
+const STORE_METHODS_RE = "add|addAll|addFirst|addLast|offer|push|put|putAll|putIfAbsent|append|insert|set|setAttribute|setProperty";
+function outParamEffectsJava(m: LocalMethod): OutParamEffectJava[] {
+  const hit = OUT_PARAM_EFFECTS_JAVA.get(m);
+  if (hit) return hit;
+  const out: OutParamEffectJava[] = [];
+  if (m.body && m.paramShapes.length >= 2) {
+    const text = tokensText(m.body);
+    const names = m.paramShapes.map(p => p.name);
+    const mentions = (value: string): number[] => names.map((n, i) => (new RegExp(`\\b${n}\\b`).test(value) ? i : -1)).filter(i => i >= 0);
+    m.paramShapes.forEach((target, t) => {
+      const forms = [
+        new RegExp(`\\b${target.name}\\s*\\.\\s*(?:${STORE_METHODS_RE})\\s*\\(([^;]*)\\)\\s*;`, "g"),
+        new RegExp(`\\b${target.name}\\s*(?:\\[[^\\]]*\\]|\\.\\s*[A-Za-z_]\\w*)\\s*=(?!=)\\s*([^;]+);`, "g"),
+      ];
+      for (const re of forms) {
+        let hitM: RegExpExecArray | null;
+        while ((hitM = re.exec(text))) {
+          for (const src of mentions(hitM[1])) if (src !== t && !out.some(e => e.target === t && e.source === src)) out.push({ target: t, source: src });
+        }
+      }
+    });
+  }
+  OUT_PARAM_EFFECTS_JAVA.set(m, out);
+  return out;
+}
+
+/**
+ * Callback parameters a local method invokes: `static void withValue(String v, Consumer<String> cb) { cb.accept(v); }` hands `v` to the lambda
+ * passed as `cb`. For each parameter it calls (`cb.accept(...)` / apply / run / test / get / call / execute / handle), the parameters its
+ * arguments mention -- the ones whose taint reaches the lambda's own parameters.
+ */
+interface CallbackInvocationJava { callbackParam: number; feeds: number[] }
+const CALLBACK_INVOCATIONS_JAVA = new WeakMap<LocalMethod, CallbackInvocationJava[]>();
+function callbackInvocationsJava(m: LocalMethod): CallbackInvocationJava[] {
+  const hit = CALLBACK_INVOCATIONS_JAVA.get(m);
+  if (hit) return hit;
+  const out: CallbackInvocationJava[] = [];
+  if (m.body && m.paramShapes.length >= 2) {
+    const text = tokensText(m.body);
+    m.paramShapes.forEach((cb, j) => {
+      const re = new RegExp(`\\b${cb.name}\\s*\\.\\s*(?:accept|apply|run|test|get|call|execute|handle|invoke)\\s*\\(([^;]*)\\)`, "g");
+      const feeds = new Set<number>();
+      let hitM: RegExpExecArray | null;
+      while ((hitM = re.exec(text))) {
+        m.paramShapes.forEach((p, i) => { if (i !== j && new RegExp(`\\b${p.name}\\b`).test(hitM![1])) feeds.add(i); });
+      }
+      if (feeds.size) out.push({ callbackParam: j, feeds: [...feeds] });
+    });
+  }
+  CALLBACK_INVOCATIONS_JAVA.set(m, out);
+  return out;
+}
+
+/** Class fields a method returns as they are: `return cmd;` (when no parameter or local of that name hides the field) or `return this.cmd;`. */
+const RETURNED_FIELDS_CACHE = new WeakMap<LocalMethod, string[]>();
+function returnedFieldsJava(m: LocalMethod, ctx: EngineCtx): string[] {
+  const hit = RETURNED_FIELDS_CACHE.get(m);
+  if (hit) return hit;
+  const out: string[] = [];
+  if (m.body) {
+    const bodyText = tokensText(m.body);
+    for (const r of findAllNodes(m.body, "returnStatement")) {
+      const e = firstNode(r, "expression");
+      const text = e ? tokensText(e).replace(/\s+/g, "") : "";
+      const viaThis = /^this\.([A-Za-z_]\w*)$/.exec(text);
+      const bare = /^([A-Za-z_]\w*)$/.exec(text);
+      const name = viaThis?.[1] ?? bare?.[1];
+      if (!name || !ctx.classFieldNames.has(name)) continue;
+      // a bare name is the field only when no parameter or declaration in the method hides it
+      if (!viaThis && (m.paramShapes.some(p => p.name === name) || new RegExp(`\\b(?!return\\b|throw\\b|new\\b|else\\b)[A-Za-z_][\\w.]*(?:<[^>]*>)?(?:\\[\\])*\\s+${name}\\s*(?:=|;|:)`).test(bodyText))) continue;
+      if (!out.includes(name)) out.push(name);
+    }
+  }
+  RETURNED_FIELDS_CACHE.set(m, out);
+  return out;
 }
 
 function seedLocalMethodParams(
@@ -4000,7 +4115,7 @@ function runJavaScan(
     // to one already walked, while still allowing a re-walk once that
     // method's seed set has genuinely grown.
     const walkedSignatures = new Set<string>();
-    for (let round = 0; round < MAX_PROPAGATION_ROUNDS; round++) {
+    const seededPass = () => { for (let round = 0; round < MAX_PROPAGATION_ROUNDS; round++) {
       const toWalk = Array.from(ctx.seededParams.entries());
       let changed = false;
       for (const [methodName, idxSet] of toWalk) {
@@ -4020,6 +4135,14 @@ function runJavaScan(
         }
       }
       if (!changed) break;
+    } };
+    seededPass();
+    // A seeded walk can itself store input in a field (`setCmd(request.getParameter("c"))` runs `this.cmd = c` with c tainted): everything that
+    // reads that field must be walked again with it, and that can seed further methods.
+    for (let i = 0; i < FIXED_POINT_CAP && ctx.stickyDirty; i++) {
+      ctx.stickyDirty = false;
+      walkAll(false);
+      seededPass();
     }
 
     // A hand-rolled JWT payload decode in a file that never verifies a signature

@@ -235,6 +235,8 @@ const TORNADO_SELF_SOURCES = new Set(["get_argument", "get_arguments", "get_quer
 /** `request`, `req`, `request_obj`, `http_request`, ... -- a request object passed as a parameter is as attacker-controlled as the Flask global. */
 const REQUEST_NAME_RE = /^(?:\w+_)?(?:request|req)(?:_\w+)?$/i;
 const isRequestName = (name: string): boolean => REQUEST_NAME_RE.test(name);
+/** What a framework request object holds input in (Flask, Django, FastAPI/Starlette, Bottle): seeded on a helper's parameter to see what it reads. */
+const REQUEST_PARAM_ATTRS = ["args", "form", "values", "json", "data", "cookies", "headers", "files", "GET", "POST", "COOKIES", "META", "query_params", "path_params", "body", "query"] as const;
 // aiohttp: `await request.post()` (form), `.json()`, `.text()`, `.read()` (raw body)
 // Starlette/FastAPI Request readers: `await request.body()` / `.form()` / `.stream()` (json() was already here)
 // (Falcon: req.get_param('x'), req.get_media(), req.get_header('x'))
@@ -272,6 +274,11 @@ export interface ParamShape {
   kind?: ParamKind;
   /** Every named parameter of the function -- what a `**kwargs` parameter does NOT collect. */
   names?: string[];
+  /** Classes of request input the function RETURNS after reading it off this parameter (`def pick(r): return r.args.get("cmd")`):
+   *  what a caller gets by passing the request object whole. Only a bare request-named argument triggers it. */
+  requestMask?: number;
+  /** Set on the shapes an exported CLASS carries (under the class's name): the instance method they describe. Index counts `self`. */
+  method?: string;
 }
 
 /** What the argument binder needs to know about a parameter (a ParamShape, or the same facts carried by a sink fact). */
@@ -619,10 +626,24 @@ export function computeExportTaintSummaryPy(
       const shapes: ParamShape[] = [];
       for (const shape of fn.paramShapes) {
         const mask = idx.get(shape.index);
-        if (mask) shapes.push({ ...shape, mask });
+        const requestMask = idx.get(-(shape.index + 2));
+        if (mask || requestMask) shapes.push({ ...shape, mask: mask ?? 0, ...(requestMask ? { requestMask } : {}) });
       }
       if (shapes.length > 0) summary.set(name, shapes);
     }
+    // instance methods of module-level classes, under the class's name: `from lib import R` then `R().read(x)` / `r = R(); r.read(x)`
+    const byClass = new Map<string, ParamShape[]>();
+    for (const [key, fn] of localFns) {
+      if (fn.kind !== "method" || !fn.cls || fn.deco || summary.has(fn.cls)) continue;
+      const idx = propagating.get(key);
+      if (!idx || idx.size === 0) continue;
+      const methodName = key.slice(key.lastIndexOf(".") + 1);
+      for (const shape of fn.paramShapes) {
+        const mask = idx.get(shape.index);
+        if (mask) (byClass.get(fn.cls) ?? byClass.set(fn.cls, []).get(fn.cls)!).push({ ...shape, mask, method: methodName });
+      }
+    }
+    for (const [cls, shapes] of byClass) if (!summary.has(cls)) summary.set(cls, shapes);
   } catch (err) {
     console.error(`[astTaintPython] threw computing export summary for ${filePath}:`, err);
     recordEngineFailure(filePath, "analysis-failed");
@@ -1148,6 +1169,105 @@ interface LocalFn {
   cls?: string;
   /** `@staticmethod` / `@classmethod`: no instance is bound / the class is. */
   deco?: "static" | "class";
+}
+
+/**
+ * Out-parameter effects of a function: `def fill(d, v): d["cmd"] = v` / `def add(a, v): a.append(v)` leave the caller's first argument
+ * holding the second. Each effect says "the argument bound to `target` now also holds what the one bound to `source` holds". Found by reading the
+ * body for a write into a parameter whose value mentions another parameter. Keyed by the LocalFn (one per function per scan).
+ */
+interface OutParamEffectPy { target: ParamShape; source: ParamShape }
+const OUT_PARAM_EFFECTS_PY = new WeakMap<LocalFn, OutParamEffectPy[]>();
+function outParamEffectsPy(fn: LocalFn): OutParamEffectPy[] {
+  const cached = OUT_PARAM_EFFECTS_PY.get(fn);
+  if (cached) return cached;
+  const effects: OutParamEffectPy[] = [];
+  const byName = new Map(fn.paramShapes.filter(p => !p.isRest).map(p => [p.name, p]));
+  const mentions = (n: SyntaxNode, out: Set<string>) => {
+    if (n.type === "identifier" && byName.has(n.text)) out.add(n.text);
+    for (const c of n.namedChildren) if (c) mentions(c, out);
+  };
+  const record = (targetExpr: SyntaxNode | null, value: SyntaxNode | null) => {
+    const root = targetExpr ? rootIdentifierPy(targetExpr) : null;
+    const target = root ? byName.get(root.text) : undefined;
+    if (!target || !value) return;
+    const names = new Set<string>();
+    mentions(value, names);
+    for (const n of names) {
+      const source = byName.get(n)!;
+      if (source.name !== target.name && !effects.some(e => e.target.name === target.name && e.source.name === source.name)) effects.push({ target, source });
+    }
+  };
+  const visit = (n: SyntaxNode) => {
+    if (n.type === "assignment") {
+      const left = n.childForFieldName("left");
+      if (left && (left.type === "subscript" || left.type === "attribute")) record(left, n.childForFieldName("right"));
+    } else if (n.type === "call") {
+      const f = n.childForFieldName("function");
+      if (f?.type === "attribute" && PY_MUTATING_METHODS.has(attributeParts(f).attribute ?? "")) {
+        for (const a of argListOf(n)) if (a.type !== "lambda") record(attributeParts(f).object, a);
+      }
+    }
+    for (const c of n.namedChildren) if (c) visit(c);
+  };
+  visit(fn.body);
+  OUT_PARAM_EFFECTS_PY.set(fn, effects);
+  return effects;
+}
+
+/**
+ * Callback parameters a function calls: `def with_value(v, cb): cb(v)` hands `v` to the lambda passed as `cb`. For each parameter the body
+ * calls, the other parameters its arguments mention (the ones whose taint reaches the lambda's own parameters).
+ */
+interface CallbackInvocationPy { callbackParam: ParamShape; feeds: ParamShape[] }
+const CALLBACK_INVOCATIONS_PY = new WeakMap<LocalFn, CallbackInvocationPy[]>();
+function callbackInvocationsPy(fn: LocalFn): CallbackInvocationPy[] {
+  const cached = CALLBACK_INVOCATIONS_PY.get(fn);
+  if (cached) return cached;
+  const out: CallbackInvocationPy[] = [];
+  const params = fn.paramShapes.filter(p => !p.isRest);
+  const visit = (n: SyntaxNode) => {
+    if (n.type === "call") {
+      const f = n.childForFieldName("function");
+      const cb = f?.type === "identifier" ? params.find(p => p.name === f.text) : undefined;
+      if (cb) {
+        const feeds = new Set<ParamShape>();
+        const mention = (x: SyntaxNode) => {
+          if (x.type === "identifier") { const p = params.find(q => q.name === x.text); if (p && p !== cb) feeds.add(p); }
+          for (const c of x.namedChildren) if (c) mention(c);
+        };
+        for (const a of argListOf(n)) mention(a);
+        if (feeds.size) {
+          const prev = out.find(o => o.callbackParam === cb);
+          if (prev) for (const p of feeds) { if (!prev.feeds.includes(p)) prev.feeds.push(p); } else out.push({ callbackParam: cb, feeds: [...feeds] });
+        }
+      }
+    }
+    for (const c of n.namedChildren) if (c) visit(c);
+  };
+  visit(fn.body);
+  CALLBACK_INVOCATIONS_PY.set(fn, out);
+  return out;
+}
+
+/** The lambda a local name is bound to in the function (or module) that holds `from`: `f = lambda v: ...`. */
+function lambdaBoundTo(from: SyntaxNode, name: string): SyntaxNode | null {
+  for (let scope: SyntaxNode | null = from.parent; scope; scope = scope.parent) {
+    if (scope.type !== "function_definition" && scope.type !== "module") continue;
+    let found: SyntaxNode | null = null;
+    const visit = (n: SyntaxNode) => {
+      if (found) return;
+      if (n.type === "assignment" && n.childForFieldName("left")?.type === "identifier" && n.childForFieldName("left")!.text === name && n.childForFieldName("right")?.type === "lambda") {
+        found = n.childForFieldName("right");
+        return;
+      }
+      if (n.type === "function_definition" && n !== scope) return;
+      for (const c of n.namedChildren) if (c) visit(c);
+    };
+    visit(scope);
+    if (found) return found;
+  }
+  return null;
 }
 
 // Keyed by the parse TREE, not by a node: web-tree-sitter hands out a NEW JS object each time a node is reached (`.parent`, `.namedChildren`), so
@@ -1923,7 +2043,8 @@ function makeTaintMaskPy(
       try { return taintMask(body, lenv); } finally { fnValueDepth--; }
     }
     if (node.type === "call") return callMask(node, env);
-    if (node.type === "list" || node.type === "tuple" || node.type === "set") {
+    // `expression_list` is an unparenthesised tuple: the right side of `a, b = x, y`
+    if (node.type === "list" || node.type === "tuple" || node.type === "set" || node.type === "expression_list") {
       return orAll(node.namedChildren);
     }
     if (node.type === "dictionary") {
@@ -2024,6 +2145,12 @@ function makeTaintMaskPy(
         for (const [i, surviving] of propIdx) {
           // index -1: what the helper returns whatever it is passed (it reads the request itself)
           if (i === -1) { m |= surviving; continue; }
+          // the request passed whole to the parameter at (-i - 2): only a bare request-named argument counts
+          if (i <= -2) {
+            const rs = shapes[-i - 2];
+            if (rs && rs.index >= shift) for (const a of argsForShape(args, rs, shift)) if (a.type === "identifier" && isRequestName(a.text)) m |= surviving;
+            continue;
+          }
           const shape = shapes[i];
           if (!shape || shape.index < shift) continue;
           for (const a of argsForShape(args, shape, shift)) m |= taintMask(a, env) & surviving;
@@ -2038,9 +2165,26 @@ function makeTaintMaskPy(
       const importedName = fn?.type === "identifier" ? fn.text
         : attr?.object?.type === "identifier" && attr.attribute && namespaceLocalsOfPy(pyRootOf(fn!)).has(attr.object.text) ? attr.attribute : null;
       const cfShapes = importedName && !localFns.has(importedName) ? crossFileShapes?.get(importedName) : undefined;
+      // `R().read(x)` / `r = R(); r.read(x)` where R is a class imported from another file: that class's method shapes
+      if (fn?.type === "attribute" && attr?.attribute) {
+        let m = 0;
+        for (const key of qualifiedCallKeysPy(fn)) {
+          const cls = key.slice(0, key.lastIndexOf("."));
+          const clsShapes = cls && !localFns.has(cls) ? crossFileShapes?.get(cls) : undefined;
+          if (!clsShapes) continue;
+          for (const shape of clsShapes) {
+            if (shape.method !== attr.attribute || shape.index < 1) continue;
+            for (const a of argsForShape(args, shape, 1)) m |= taintMask(a, env) & (shape.mask ?? ALL);
+          }
+        }
+        if (m) return m;
+      }
       if (cfShapes) {
         let m = 0;
-        for (const shape of cfShapes) for (const a of argsForShape(args, shape)) m |= taintMask(a, env) & (shape.mask ?? ALL);
+        for (const shape of cfShapes) if (!shape.method) for (const a of argsForShape(args, shape)) {
+          m |= taintMask(a, env) & (shape.mask ?? ALL);
+          if (shape.requestMask && a.type === "identifier" && isRequestName(a.text)) m |= shape.requestMask;
+        }
         if (m) return m;
       }
     }
@@ -2689,6 +2833,36 @@ function createWalkerPy(h: WalkHooksPy) {
           const m = argListOf(node).reduce((acc, a) => (a.type === "lambda" ? acc : acc | taintMask(a, env)), 0);
           env.set(root.text, (env.get(root.text) ?? 0) | m);
         }
+      } else if (fnNode?.type === "identifier" && h.localFns.has(fnNode.text)) {
+        // `fill(d, request.args.get("cmd"))` where fill writes its second parameter into its first: the caller's `d` now holds it
+        const callee = h.localFns.get(fnNode.text)!;
+        const args = argListOf(node);
+        for (const fx of outParamEffectsPy(callee)) {
+          const target = argsForShape(args, fx.target)[0];
+          const value = argsForShape(args, fx.source)[0];
+          const root = target ? rootIdentifierPy(target) : null;
+          if (root && value && value.type !== "lambda") env.set(root.text, (env.get(root.text) ?? 0) | taintMask(value, env));
+        }
+        // `with_value(request.args.get("c"), lambda v: os.system(v))`: a lambda handed to a function that calls it with its other parameters
+        const callArgs = argListOf(node);
+        for (const inv of callbackInvocationsPy(callee)) {
+          const lam = argsForShape(callArgs, inv.callbackParam)[0];
+          if (lam?.type !== "lambda") continue;
+          const fed = inv.feeds.reduce((acc, p) => acc | (argsForShape(callArgs, p)[0] ? taintMask(argsForShape(callArgs, p)[0], env) & ALL : 0), 0);
+          const body = lam.childForFieldName("body");
+          if (fed && body) { const lenv = cloneEnv(env); for (const p of paramNamesOfLambda(lam)) lenv.set(p, fed); walk(body, lenv, django); }
+        }
+      }
+      // `f = lambda v: os.system(v)` then `f(request.args.get("c"))`: the lambda body runs with its parameters holding the arguments
+      if (fnNode?.type === "identifier" && !h.localFns.has(fnNode.text)) {
+        const lam = lambdaBoundTo(node, fnNode.text);
+        const body = lam?.childForFieldName("body");
+        if (lam && body) {
+          const lenv = cloneEnv(env);
+          const params = paramNamesOfLambda(lam);
+          argListOf(node).forEach((a, i) => { if (params[i] && a.type !== "keyword_argument") lenv.set(params[i], taintMask(a, env)); });
+          if ([...params].some(p => (lenv.get(p) ?? 0) & ALL)) walk(body, lenv, django);
+        }
       }
     }
     h.onNode?.(node, env, taintMask);
@@ -2734,6 +2908,21 @@ function computeReturnTaintPropagatingPy(
     // Low bits only: the shadow half is per-scan bookkeeping, not a summary.
     surviving &= ALL;
     if (surviving) propagatingIdx.set(shape.index, surviving);
+  }
+  // the request passed WHOLE to a parameter of any name: seed the parameter's request attributes as input. Recorded under
+  // index -(param index + 2) so it can never collide with a real parameter index or the -1 "reads the request itself" entry.
+  for (const shape of fn.paramShapes) {
+    if (isRequestName(shape.name) || shape.isRest) continue;
+    let surviving = 0;
+    const walker = createWalkerPy({
+      localFns, propagating, root, descendFunctions: false, crossFileShapes,
+      onReturn: (expr, env, mask) => { surviving |= mask(expr, env); },
+    });
+    const env: Env = new Map();
+    for (const attr of REQUEST_PARAM_ATTRS) env.set(`${shape.name}.${attr}`, ALL);
+    walker.walk(fn.body, env, false);
+    surviving &= ALL;
+    if (surviving) propagatingIdx.set(-(shape.index + 2), surviving);
   }
   // nothing seeded: a helper that reads the request itself (`def get_username(): return request.args.get("u")`)
   // returns input whatever it is passed -- recorded under index -1
@@ -4076,6 +4265,9 @@ export function scanAstTaintPython(
       const a = st.namedChildren[0];
       if (a?.type === "assignment") for (const id of bindingIdentifiersPy(a.childForFieldName("left"))) modulePyNames.add(id);
     }
+    // Flask's `g` is per-request state a before_request hook fills and a view reads: shared across the functions of the file like a module global
+    const flaskImport = /^\s*from\s+flask\s+import\s+(\([^)]*\)|[^\n]*)/m.exec(root.text);
+    if (flaskImport && /\bg\b/.test(flaskImport[1])) modulePyNames.add("g");
     // `run = eval` / `fn = globals().get(name)` -- aliases of dangerous callees
     const evalAliases = new Set<string>();
     const dynDispatch = new Map<string, SyntaxNode>();
