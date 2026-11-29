@@ -17,6 +17,8 @@ const SKIP_AUTH = process.env.NEXT_PUBLIC_SKIP_AUTH === "true";
 const PUBLIC_PAGES = new Set(["/", "/login", "/onboarding", "/status", "/auth/callback", "/privacy", "/terms", "/changelog", "/security",
   "/demo", "/benchmarks", "/trust", "/roadmap", "/blog", "/docs", "/verify", "/contact"]);
 const PUBLIC_PREFIXES = ["/docs/", "/blog/"];
+/** Public pages that were light: they are shown on the app's dark canvas (their colour classes are remapped by appDark.generated.css). */
+const DARK_PUBLIC = new Set(["/onboarding", "/status", "/privacy", "/terms", "/changelog", "/security", "/auth/callback"]);
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname   = usePathname() ?? "/";
@@ -28,7 +30,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { setMobileNav(false); }, [pathname]);
 
   if (isPublic) {
-    return <>{children}</>;
+    // The light public pages get the same dark canvas as the app; the others are dark by design and render as they are.
+    return DARK_PUBLIC.has(pathname)
+      ? <div id="main-content" data-canvas="dark" className="min-h-screen">{children}</div>
+      : <>{children}</>;
   }
 
   // Not signed in (or still resolving) — show the page's AuthGuard prompt
@@ -62,7 +67,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex flex-col flex-1 overflow-hidden min-w-0">
             <Nav onMobileMenuToggle={() => setMobileNav(v => !v)} mobileNavOpen={mobileNav} />
-            <main id="main-content" data-canvas={pathname === "/dashboard" ? "dark" : undefined} className="flex-1 overflow-y-auto px-3 sm:px-5 md:px-6 py-4 sm:py-5" tabIndex={-1} style={{ contain: "layout" }}>
+            <main id="main-content" data-canvas="dark" className="flex-1 overflow-y-auto px-3 sm:px-5 md:px-6 py-4 sm:py-5" tabIndex={-1} style={{ contain: "layout" }}>
               {children}
             </main>
           </div>

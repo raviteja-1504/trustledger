@@ -21,7 +21,7 @@ export default function SecurityPage() {
   const contact = securityContact();
   const mail = <a href={`mailto:${contact}`} className="text-indigo-600 hover:underline font-semibold">{contact}</a>;
   return (
-    <div className="min-h-screen" style={{ background: "#f8fafc" }}>
+    <div className="min-h-screen" style={{ background: "rgba(59,130,246,0.12)" }}>
       <div className="max-w-2xl mx-auto py-16 px-4">
 
         <div className="mb-12">

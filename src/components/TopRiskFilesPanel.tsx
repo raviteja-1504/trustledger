@@ -69,17 +69,17 @@ export default function TopRiskFilesPanel({ files }: { files: TopRiskFile[] }) {
             className="flex items-center gap-3 px-4 py-3 transition-colors duration-150 group"
             style={{
               background: attested
-                ? "rgba(240,253,244,0.6)"
-                : i % 2 === 0 ? "white" : "rgba(249,250,251,0.6)",
+                ? "rgba(34,197,94,0.14)"
+                : i % 2 === 0 ? "white" : "rgba(59,130,246,0.14)",
             }}
             onMouseEnter={e => {
               (e.currentTarget as HTMLElement).style.background = attested
-                ? "rgba(220,252,231,0.7)" : "rgba(238,242,255,0.4)";
+                ? "rgba(34,197,94,0.14)" : "rgba(59,130,246,0.14)";
             }}
             onMouseLeave={e => {
               (e.currentTarget as HTMLElement).style.background = attested
-                ? "rgba(240,253,244,0.6)"
-                : i % 2 === 0 ? "white" : "rgba(249,250,251,0.6)";
+                ? "rgba(34,197,94,0.14)"
+                : i % 2 === 0 ? "white" : "rgba(59,130,246,0.14)";
             }}
           >
             {/* Colored risk accent bar */}
@@ -100,8 +100,8 @@ export default function TopRiskFilesPanel({ files }: { files: TopRiskFile[] }) {
                   className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border shrink-0"
                   style={{
                     color: attested ? "#059669" : "#6b7280",
-                    background: attested ? "rgba(209,250,229,0.6)" : "rgba(243,244,246,0.8)",
-                    borderColor: attested ? "rgba(167,243,208,0.8)" : "rgba(229,231,235,0.8)",
+                    background: attested ? "rgba(34,197,94,0.14)" : "rgba(255,255,255,0.06)",
+                    borderColor: attested ? "rgba(167,243,208,0.8)" : "rgba(255,255,255,0.06)",
                   }}
                 >
                   {f.repoName}

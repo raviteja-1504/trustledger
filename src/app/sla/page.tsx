@@ -39,11 +39,11 @@ const SLA_HOURS: Record<string, number> = {
 };
 
 function urgencyLabel(h: number): { label: string; color: string; bg: string } {
-  if (h > 24) return { label:"Severely overdue",   color:"#be123c", bg:"#fff1f2" };
-  if (h > 0)  return { label:"Overdue",             color:"#ea580c", bg:"#fff7ed" };
-  if (h > -4) return { label:"Due very soon",       color:"#d97706", bg:"#fffbeb" };
-  if (h > -24)return { label:"Due today",           color:"#2563eb", bg:"#eff6ff" };
-  return              { label:"On track",            color:"#15803d", bg:"#f0fdf4" };
+  if (h > 24) return { label:"Severely overdue",   color:"#fda4af", bg:"rgba(239,68,68,0.12)" };
+  if (h > 0)  return { label:"Overdue",             color:"#ea580c", bg:"rgba(245,158,11,0.12)" };
+  if (h > -4) return { label:"Due very soon",       color:"#d97706", bg:"rgba(234,179,8,0.12)" };
+  if (h > -24)return { label:"Due today",           color:"#2563eb", bg:"rgba(59,130,246,0.12)" };
+  return              { label:"On track",            color:"#15803d", bg:"rgba(34,197,94,0.12)" };
 }
 
 function fmtDate(iso: string) {
@@ -211,15 +211,15 @@ export default function SLAPage() {
         {/* Summary */}
         <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-5 gap-3">
           {[
-            { label:"Overdue",    count:overdue.length,  color:"#ef4444", bg:"#fef2f2", filter:"overdue"   as const,
+            { label:"Overdue",    count:overdue.length,  color:"#ef4444", bg:"rgba(239,68,68,0.12)", filter:"overdue"   as const,
               info:{ title:"Overdue", description:"Open CRITICAL/HIGH files past their attestation SLA deadline. These need immediate reviewer attention." } },
-            { label:"Severely overdue", count:severelyOverdue, color:"#be123c", bg:"#fff1f2", filter:"overdue" as const,
+            { label:"Severely overdue", count:severelyOverdue, color:"#fda4af", bg:"rgba(239,68,68,0.12)", filter:"overdue" as const,
               info:{ title:"Severely Overdue", description:"Items more than 24 hours past their SLA deadline — highest escalation priority." } },
-            { label:"Due today",  count:dueToday.length, color:"#f59e0b", bg:"#fffbeb", filter:"due_today" as const,
+            { label:"Due today",  count:dueToday.length, color:"#f59e0b", bg:"rgba(234,179,8,0.12)", filter:"due_today" as const,
               info:{ title:"Due Today", description:"Items whose SLA deadline falls within the next 24 hours." } },
-            { label:"On track",   count:onTrack.length,  color:"#22c55e", bg:"#f0fdf4", filter:"on_track"  as const,
+            { label:"On track",   count:onTrack.length,  color:"#22c55e", bg:"rgba(34,197,94,0.12)", filter:"on_track"  as const,
               info:{ title:"On Track", description:"Items with more than 24 hours remaining before their SLA deadline." } },
-            { label:"Compliance", count:`${compliance}%`, color:"#0369a1", bg:"#f0f9ff", filter:"all" as const,
+            { label:"Compliance", count:`${compliance}%`, color:"#0369a1", bg:"rgba(14,165,233,0.12)", filter:"all" as const,
               info:{ title:"SLA Compliance", description:"Share of tracked items currently on track (>24h remaining).", formula:"on_track ÷ total × 100" } },
           ].map(s => (
             <button key={s.label} onClick={() => setFilter(s.filter === filter ? "all" : s.filter)}

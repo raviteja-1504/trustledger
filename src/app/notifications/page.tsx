@@ -7,11 +7,11 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { useNotifications, type Notification } from "@/lib/notifications";
 
 const LEVEL_META: Record<string, { dot:string; bg:string; text:string; label:string }> = {
-  critical: { dot:"#7c3aed", bg:"rgba(237,233,254,0.6)", text:"#6d28d9", label:"Critical" },
-  high:     { dot:"#f97316", bg:"rgba(255,237,213,0.5)", text:"#c2410c", label:"High"     },
-  warning:  { dot:"#f59e0b", bg:"rgba(254,243,199,0.5)", text:"#b45309", label:"Warning"  },
-  info:     { dot:"#6366f1", bg:"rgba(238,242,255,0.5)", text:"#4338ca", label:"Info"     },
-  success:  { dot:"#10b981", bg:"rgba(209,250,229,0.5)", text:"#065f46", label:"Success"  },
+  critical: { dot:"#7c3aed", bg:"rgba(139,92,246,0.14)", text:"#c4b5fd", label:"Critical" },
+  high:     { dot:"#f97316", bg:"rgba(245,158,11,0.14)", text:"#fdba74", label:"High"     },
+  warning:  { dot:"#f59e0b", bg:"rgba(245,158,11,0.14)", text:"#fdba74", label:"Warning"  },
+  info:     { dot:"#6366f1", bg:"rgba(59,130,246,0.14)", text:"#a5b4fc", label:"Info"     },
+  success:  { dot:"#10b981", bg:"rgba(34,197,94,0.14)", text:"#6ee7b7", label:"Success"  },
 };
 
 function timeAgo(ms: number): string {

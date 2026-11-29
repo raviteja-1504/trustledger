@@ -184,11 +184,11 @@ function useGoLiveChecks() {
 }
 
 const STATUS_STYLE: Record<string, { bg: string; text: string; icon: string }> = {
-  pass:    { bg:"#f0fdf4", text:"#15803d", icon:"✓"  },
-  fail:    { bg:"#fff1f2", text:"#be123c", icon:"✗"  },
-  warn:    { bg:"#fffbeb", text:"#b45309", icon:"⚠"  },
-  pending: { bg:"#f8fafc", text:"#64748b", icon:"○"  },
-  skip:    { bg:"#f8fafc", text:"#94a3b8", icon:"—"  },
+  pass:    { bg:"rgba(34,197,94,0.12)", text:"#86efac", icon:"✓"  },
+  fail:    { bg:"rgba(239,68,68,0.12)", text:"#fda4af", icon:"✗"  },
+  warn:    { bg:"rgba(234,179,8,0.12)", text:"#fdba74", icon:"⚠"  },
+  pending: { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", icon:"○"  },
+  skip:    { bg:"rgba(59,130,246,0.12)", text:"#94a3b8", icon:"—"  },
 };
 
 export default function GoLivePage() {

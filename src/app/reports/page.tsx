@@ -836,7 +836,7 @@ function ReportDocument({ data, fw, start, end, violationStatuses, org, generate
   const n = registerControl ? 1 : 0;
 
   return (
-    <div id="report-print-area" className="rounded-2xl overflow-hidden border border-gray-200 min-w-[660px]"
+    <div id="report-print-area" data-paper="" className="rounded-2xl overflow-hidden border border-gray-200 min-w-[660px]"
       style={{ boxShadow:"0 8px 40px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.06)", background:"#fff" }}>
 
       {/* ── Letterhead ── */}
@@ -1353,7 +1353,7 @@ function ReportsContent() {
                 className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all"
                 style={fw===f
                   ? { background:FW[f].gradientCss, color:"white", boxShadow:`0 2px 10px ${FW[f].color}40` }
-                  : { background:"white", color:"#64748b", border:"1px solid #e2e8f0" }
+                  : { background:"rgba(255,255,255,0.045)", color:"#64748b", border:"1px solid rgba(59,130,246,0.38)" }
                 }>
                 {f}
               </button>
@@ -1479,7 +1479,7 @@ function ReportsContent() {
             <button onClick={generate} disabled={generating || dataError}
               className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-bold text-sm transition-all active:scale-[0.98]"
               style={generating || dataError
-                ? { background:"#f1f5f9", color:"#94a3b8", cursor:"not-allowed" }
+                ? { background:"rgba(59,130,246,0.12)", color:"#94a3b8", cursor:"not-allowed" }
                 : { background:def.gradientCss, color:"white", boxShadow:`0 4px 16px ${def.color}40` }
               }>
               {generating ? <Spinner /> : <Download />}

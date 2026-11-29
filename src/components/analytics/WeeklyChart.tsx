@@ -26,7 +26,7 @@ export default function WeeklyChart({ weeks }: { weeks: readonly AnalyticsWeek[]
   return (
     <ResponsiveContainer width="100%" height={280}>
       <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="2 4" stroke="rgba(226,232,240,0.8)" vertical={false} />
+        <CartesianGrid strokeDasharray="2 4" stroke="rgba(59,130,246,0.14)" vertical={false} />
         <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94a3b8" }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
         <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} tickLine={false} axisLine={false} allowDecimals={false} width={34} />
         <Tooltip content={<Tip />} cursor={{ fill: "rgba(99,102,241,0.06)" }} />

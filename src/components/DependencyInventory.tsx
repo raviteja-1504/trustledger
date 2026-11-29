@@ -16,24 +16,24 @@ import { REACHABILITY_LABEL, REACHABILITY_RANK, REACHABILITY_DESC, type DepReach
 // ── Presentational styles (data/logic lives in lib/dependencyScan.ts) ─────────
 
 const LICENSE_STYLE: Record<LicenseRisk, { bg:string; text:string; border:string }> = {
-  safe:    { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0" },
-  review:  { bg:"#fffbeb", text:"#b45309", border:"#fde68a" },
-  block:   { bg:"#fef2f2", text:"#be123c", border:"#fecdd3" },
-  unknown: { bg:"#f8fafc", text:"#475569", border:"#e2e8f0" },
+  safe:    { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)" },
+  review:  { bg:"rgba(234,179,8,0.12)", text:"#fdba74", border:"rgba(234,179,8,0.38)" },
+  block:   { bg:"rgba(239,68,68,0.12)", text:"#fda4af", border:"rgba(244,63,94,0.38)" },
+  unknown: { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", border:"rgba(59,130,246,0.38)" },
 };
 
 const ECO_COLOR: Record<LangEcosystem, { bg:string; text:string }> = {
-  python:     { bg:"#dbeafe", text:"#1d4ed8" },
-  typescript: { bg:"#e0e7ff", text:"#4338ca" },
-  javascript: { bg:"#fef3c7", text:"#92400e" },
-  go:         { bg:"#cffafe", text:"#0e7490" },
-  java:       { bg:"#ffedd5", text:"#9a3412" },
-  rust:       { bg:"#fce7f3", text:"#9d174d" },
-  ruby:       { bg:"#fee2e2", text:"#991b1b" },
-  csharp:     { bg:"#ede9fe", text:"#5b21b6" },
-  php:        { bg:"#f0fdf4", text:"#15803d" },
-  docker:     { bg:"#e0f2fe", text:"#0369a1" },
-  unknown:    { bg:"#f8fafc", text:"#475569" },
+  python:     { bg:"rgba(59,130,246,0.17)", text:"#93c5fd" },
+  typescript: { bg:"rgba(59,130,246,0.17)", text:"#a5b4fc" },
+  javascript: { bg:"rgba(234,179,8,0.24)", text:"#fdba74" },
+  go:         { bg:"rgba(6,182,212,0.17)", text:"#67e8f9" },
+  java:       { bg:"rgba(245,158,11,0.17)", text:"#fdba74" },
+  rust:       { bg:"rgba(236,72,153,0.17)", text:"#f9a8d4" },
+  ruby:       { bg:"rgba(239,68,68,0.17)", text:"#fca5a5" },
+  csharp:     { bg:"rgba(139,92,246,0.12)", text:"#c4b5fd" },
+  php:        { bg:"rgba(34,197,94,0.12)", text:"#86efac" },
+  docker:     { bg:"rgba(14,165,233,0.17)", text:"#7dd3fc" },
+  unknown:    { bg:"rgba(59,130,246,0.12)", text:"#93c5fd" },
 };
 
 const RISK_RANK: Record<DepRisk, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, SAFE: 4 };
@@ -41,13 +41,13 @@ const reachRank = (f: DepFinding) => f.reachability ? REACHABILITY_RANK[f.reacha
 
 // Reachability of a vulnerable package (lib/depReachability.ts): urgent tiers are warm, de-prioritising ones grey.
 const REACH_STYLE: Record<DepReachabilityTier, { bg:string; text:string; border:string; icon:string }> = {
-  called:         { bg:"#fef2f2", text:"#be123c", border:"#fecdd3", icon:"◉" },
-  reachable:      { bg:"#fff7ed", text:"#c2410c", border:"#fed7aa", icon:"◎" },
-  imported:       { bg:"#fffbeb", text:"#a16207", border:"#fde68a", icon:"○" },
-  unknown:        { bg:"#f8fafc", text:"#64748b", border:"#e2e8f0", icon:"?" },
-  "not-called":   { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0", icon:"◌" },
-  "test-only":    { bg:"#f8fafc", text:"#475569", border:"#e2e8f0", icon:"◌" },
-  "not-imported": { bg:"#f8fafc", text:"#475569", border:"#e2e8f0", icon:"◌" },
+  called:         { bg:"rgba(239,68,68,0.12)", text:"#fda4af", border:"rgba(244,63,94,0.38)", icon:"◉" },
+  reachable:      { bg:"rgba(245,158,11,0.12)", text:"#fdba74", border:"rgba(245,158,11,0.38)", icon:"◎" },
+  imported:       { bg:"rgba(234,179,8,0.12)", text:"#fcd34d", border:"rgba(234,179,8,0.38)", icon:"○" },
+  unknown:        { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", border:"rgba(59,130,246,0.38)", icon:"?" },
+  "not-called":   { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)", icon:"◌" },
+  "test-only":    { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", border:"rgba(59,130,246,0.38)", icon:"◌" },
+  "not-imported": { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", border:"rgba(59,130,246,0.38)", icon:"◌" },
 };
 
 const ORG = process.env.NEXT_PUBLIC_ORG ?? "acme";
@@ -142,11 +142,11 @@ function generateCycloneDX(findings: DepFinding[], org: string): string {
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const RISK_STYLE: Record<DepRisk, { bg:string; text:string; border:string }> = {
-  CRITICAL: { bg:"#ede9fe", text:"#5b21b6", border:"#c4b5fd" },
-  HIGH:     { bg:"#ffedd5", text:"#7c2d12", border:"#fed7aa" },
-  MEDIUM:   { bg:"#fef3c7", text:"#78350f", border:"#fde68a" },
-  LOW:      { bg:"#eff6ff", text:"#1d4ed8", border:"#bfdbfe" },
-  SAFE:     { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0" },
+  CRITICAL: { bg:"rgba(139,92,246,0.12)", text:"#c4b5fd", border:"rgba(139,92,246,0.38)" },
+  HIGH:     { bg:"rgba(245,158,11,0.17)", text:"#fdba74", border:"rgba(245,158,11,0.38)" },
+  MEDIUM:   { bg:"rgba(234,179,8,0.24)", text:"#fdba74", border:"rgba(234,179,8,0.38)" },
+  LOW:      { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", border:"rgba(59,130,246,0.38)" },
+  SAFE:     { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)" },
 };
 
 const TYPE_LABELS: Record<DepType, string> = {
@@ -356,7 +356,7 @@ export default function DependencyInventory() {
         {/* Fix All panel */}
         {showFixAll && (
           <div className="animate-fade-up section-card overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100" style={{ background:"rgba(240,253,244,0.6)" }}>
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100" style={{ background:"rgba(34,197,94,0.14)" }}>
               <div>
                 <p className="text-sm font-bold text-emerald-800">Fix All Commands</p>
                 <p className="text-xs text-emerald-600 mt-0.5">Upgrade all vulnerable packages matching current filters — grouped by package manager</p>
@@ -396,7 +396,7 @@ export default function DependencyInventory() {
         {/* SBOM panel */}
         {showSbom && (
           <div className="animate-fade-up section-card overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100" style={{ background:"rgba(238,242,255,0.6)" }}>
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100" style={{ background:"rgba(59,130,246,0.14)" }}>
               <div>
                 <p className="text-sm font-bold text-indigo-800">SBOM Export</p>
                 <p className="text-xs text-indigo-600 mt-0.5">Machine-readable Software Bill of Materials — compatible with SLSA, Sigstore, GitHub Dependency Graph</p>
@@ -433,10 +433,10 @@ export default function DependencyInventory() {
         {/* Summary cards */}
         <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label:"Vulnerable",      value:vuln,                color:"#ef4444", bg:"#fef2f2", info:{ title:"Vulnerable Packages",  description:"Packages with a known CVE and a confirmed CVSS score. These have public vulnerability reports — upgrade to the safe version listed in the remediation command." } },
-            { label:"Exploits Public", value:exploits,            color:"#7c3aed", bg:"#ede9fe", info:{ title:"Exploits Public",       description:"Packages where working exploit code is publicly available. These are the most urgent — attackers can immediately use the exploit without building their own." } },
-            { label:"License Issues",  value:licenseIssues.length,color:"#b45309", bg:"#fffbeb", info:{ title:"License Issues",        description:"Packages with GPL, AGPL, or unknown licenses that may be legally incompatible with a proprietary product. Review = LGPL (linking concern). Block = GPL/AGPL (copyleft)." } },
-            { label:"Hallucinated",    value:halluc + typosq,     color:"#9f1239", bg:"#fff1f2", info:{ title:"Hallucinated / Typosq.", description:"Hallucinated = AI invented a package name that doesn't exist (any future publisher is a supply-chain attacker). Typosquatting = the published package is malicious." } },
+            { label:"Vulnerable",      value:vuln,                color:"#ef4444", bg:"rgba(239,68,68,0.12)", info:{ title:"Vulnerable Packages",  description:"Packages with a known CVE and a confirmed CVSS score. These have public vulnerability reports — upgrade to the safe version listed in the remediation command." } },
+            { label:"Exploits Public", value:exploits,            color:"#7c3aed", bg:"rgba(139,92,246,0.12)", info:{ title:"Exploits Public",       description:"Packages where working exploit code is publicly available. These are the most urgent — attackers can immediately use the exploit without building their own." } },
+            { label:"License Issues",  value:licenseIssues.length,color:"#b45309", bg:"rgba(234,179,8,0.12)", info:{ title:"License Issues",        description:"Packages with GPL, AGPL, or unknown licenses that may be legally incompatible with a proprietary product. Review = LGPL (linking concern). Block = GPL/AGPL (copyleft)." } },
+            { label:"Hallucinated",    value:halluc + typosq,     color:"#fecdd3", bg:"rgba(239,68,68,0.12)", info:{ title:"Hallucinated / Typosq.", description:"Hallucinated = AI invented a package name that doesn't exist (any future publisher is a supply-chain attacker). Typosquatting = the published package is malicious." } },
           ].map(s => (
             <div key={s.label} className="rounded-2xl p-4 border" style={{ background:s.bg, borderColor:s.color+"30" }}>
               <p className="text-2xl font-black tabular-nums" style={{ color:s.color }}>{s.value}</p>
@@ -603,7 +603,7 @@ export default function DependencyInventory() {
 
                 {/* Expanded */}
                 {isOpen && (
-                  <div className="px-5 pb-5 pt-4 space-y-4 border-b border-gray-100" style={{ background:"rgba(248,250,252,0.8)" }}>
+                  <div className="px-5 pb-5 pt-4 space-y-4 border-b border-gray-100" style={{ background:"rgba(59,130,246,0.14)" }}>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       {/* Description */}
                       <div className="sm:col-span-2 space-y-3">

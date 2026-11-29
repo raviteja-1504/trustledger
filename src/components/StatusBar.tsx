@@ -74,7 +74,7 @@ export default function StatusBar() {
       style={{
         background: "rgba(10,15,30,0.98)",
         borderTop: "1px solid rgba(255,255,255,0.05)",
-        color: "rgba(255,255,255,0.35)",
+        color: "rgba(255,255,255,0.06)",
       }}
     >
       {/* Left — API status + current page */}

@@ -51,9 +51,9 @@ interface PackageResult {
 type PackageOverride = PhantomOverride;
 
 const REMEDIATION_STYLE: Record<RemediationStatus, { bg:string; text:string; border:string; label:string }> = {
-  open:        { bg:"#fef2f2", text:"#be123c", border:"#fecdd3", label:"Open"        },
-  remediating: { bg:"#fffbeb", text:"#b45309", border:"#fde68a", label:"Remediating" },
-  resolved:    { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0", label:"Resolved"    },
+  open:        { bg:"rgba(239,68,68,0.12)", text:"#fda4af", border:"rgba(244,63,94,0.38)", label:"Open"        },
+  remediating: { bg:"rgba(234,179,8,0.12)", text:"#fdba74", border:"rgba(234,179,8,0.38)", label:"Remediating" },
+  resolved:    { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)", label:"Resolved"    },
 };
 
 // Remediation status + notes are stored server-side (violation_overrides, ids "phantom::<pkg>|<repo>") so every
@@ -328,11 +328,11 @@ export default function PhantomDepsPage() {
         {/* ── Stats ── */}
         <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label:"Packages Scanned", value: results.length, color:"#1e293b", bg:"#f8fafc",
+            { label:"Packages Scanned", value: results.length, color:"#bfdbfe", bg:"rgba(59,130,246,0.12)",
               info:{ title:"Packages Scanned", description:"Total dependencies pulled from package.json files in AI-heavy PRs across your repos." } },
             { label:"Phantom (Hallucinated)", value: phantomCount, color: phantomCount > 0 ? "#dc2626" : "#16a34a", bg: phantomCount > 0 ? "#fef2f2" : "#f0fdf4",
               info:{ title:"Phantom Packages", description:"Dependencies not found on the public npm registry — likely AI-hallucinated and a slopsquatting risk. Remove immediately." } },
-            { label:"Private / Internal", value: privateCount, color:"#6366f1", bg:"#eef2ff",
+            { label:"Private / Internal", value: privateCount, color:"#6366f1", bg:"rgba(59,130,246,0.12)",
               info:{ title:"Private / Internal", description:"Packages that match your org's private scopes/prefixes. Not published publicly, so a 404 on npm is expected and not a phantom." } },
             { label:"Critical (AI PRs)", value: criticalCount, color: criticalCount > 0 ? "#dc2626" : "#16a34a", bg: criticalCount > 0 ? "#fef2f2" : "#f0fdf4",
               info:{ title:"Critical Risk", description:"Phantom packages that were introduced via an AI-authored PR — highest slopsquatting risk since attackers specifically target AI-hallucinated names." } },
@@ -491,7 +491,7 @@ export default function PhantomDepsPage() {
 
                   {/* Remediation panel */}
                   {open && isExpandable && (
-                    <div className="border-t border-gray-100 px-5 py-4 space-y-3" style={{ background:"rgba(248,250,252,0.8)" }}>
+                    <div className="border-t border-gray-100 px-5 py-4 space-y-3" style={{ background:"rgba(59,130,246,0.14)" }}>
                       <div>
                         <p className="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">Remediation Status</p>
                         <select value={remStatus} onChange={e=>updateOverride(id,{status:e.target.value as RemediationStatus})}

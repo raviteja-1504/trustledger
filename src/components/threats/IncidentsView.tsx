@@ -46,16 +46,16 @@ interface Incident {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 const INC_SEV: Record<IncidentSeverity, { bg:string; text:string; dot:string }> = {
-  P1: { bg:"#fef2f2", text:"#be123c", dot:"#ef4444" },
-  P2: { bg:"#fffbeb", text:"#b45309", dot:"#f59e0b" },
-  P3: { bg:"#eff6ff", text:"#1d4ed8", dot:"#3b82f6" },
+  P1: { bg:"rgba(239,68,68,0.12)", text:"#fda4af", dot:"#ef4444" },
+  P2: { bg:"rgba(234,179,8,0.12)", text:"#fdba74", dot:"#f59e0b" },
+  P3: { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", dot:"#3b82f6" },
 };
 
 const INC_STATUS: Record<IncidentStatus, { bg:string; text:string; border:string; label:string }> = {
-  active:       { bg:"#fef2f2", text:"#be123c", border:"#fecdd3", label:"Active"       },
-  contained:    { bg:"#fffbeb", text:"#b45309", border:"#fde68a", label:"Contained"    },
-  resolved:     { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0", label:"Resolved"     },
-  "post-mortem":{ bg:"#eff6ff", text:"#1d4ed8", border:"#bfdbfe", label:"Post-Mortem"  },
+  active:       { bg:"rgba(239,68,68,0.12)", text:"#fda4af", border:"rgba(244,63,94,0.38)", label:"Active"       },
+  contained:    { bg:"rgba(234,179,8,0.12)", text:"#fdba74", border:"rgba(234,179,8,0.38)", label:"Contained"    },
+  resolved:     { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)", label:"Resolved"     },
+  "post-mortem":{ bg:"rgba(59,130,246,0.12)", text:"#93c5fd", border:"rgba(59,130,246,0.38)", label:"Post-Mortem"  },
 };
 
 const INC_TYPE_LABELS: Record<IncidentType, string> = {
@@ -324,13 +324,13 @@ export default function IncidentsView() {
         {/* Summary */}
         <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label:"Active Incidents", value:active, color:"#ef4444", bg:"#fef2f2", pulse:active>0,
+            { label:"Active Incidents", value:active, color:"#ef4444", bg:"rgba(239,68,68,0.12)", pulse:active>0,
               info:{ title:"Active Incidents", description:"Incidents currently being worked on that have not yet been contained or resolved." } },
-            { label:"P1 Critical Active", value:p1Active, color:"#7c3aed", bg:"#ede9fe", pulse:false,
+            { label:"P1 Critical Active", value:p1Active, color:"#7c3aed", bg:"rgba(139,92,246,0.12)", pulse:false,
               info:{ title:"P1 Critical Active", description:"P1 (Critical) severity incidents currently active. P1 requires immediate response — all-hands if needed." } },
-            { label:"Avg MTTR", value:`${avgTime.toFixed(1)}h`, color:"#6366f1", bg:"#eef2ff", pulse:false,
+            { label:"Avg MTTR", value:`${avgTime.toFixed(1)}h`, color:"#6366f1", bg:"rgba(59,130,246,0.12)", pulse:false,
               info:{ title:"Mean Time to Resolve", description:"Average hours from detection to resolved status across all closed incidents." } },
-            { label:"Contained / Closed", value:`${containedCount}/${incidents.length}`, color:"#10b981", bg:"#f0fdf4", pulse:false,
+            { label:"Contained / Closed", value:`${containedCount}/${incidents.length}`, color:"#10b981", bg:"rgba(34,197,94,0.12)", pulse:false,
               info:{ title:"Contained or Closed", description:"Incidents that have been contained, resolved, or moved to post-mortem review." } },
           ].map(s => (
             <div key={s.label} className="rounded-2xl p-4 border" style={{ background:s.bg, borderColor:s.color+"30" }}>
@@ -420,7 +420,7 @@ export default function IncidentsView() {
               return (
                 <div key={type} className="section-card overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between"
-                    style={{ background:"rgba(248,250,252,0.8)" }}>
+                    style={{ background:"rgba(59,130,246,0.14)" }}>
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
                         style={{ background:tc+"18", border:`1px solid ${tc}28` }}>
@@ -534,7 +534,7 @@ export default function IncidentsView() {
                     style={{ boxShadow:"0 1px 6px rgba(0,0,0,0.06)" }}>
                     <div className="flex">
                       <div className="w-1 shrink-0" style={{ background:sev.dot }} />
-                      <div className="flex-1 p-4" style={{ background:selected===inc.id?"rgba(238,242,255,0.35)":"white" }}>
+                      <div className="flex-1 p-4" style={{ background:selected===inc.id?"rgba(59,130,246,0.14)":"white" }}>
                         <div className="flex items-center gap-1.5 mb-2 flex-wrap">
                           {inc.status === "active" && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />}
                           <span className="text-[9px] font-black font-mono text-gray-400">{inc.id}</span>
@@ -569,7 +569,7 @@ export default function IncidentsView() {
                 <div className="section-card overflow-hidden">
                   {/* Header */}
                   <div className="px-6 py-4 border-b border-gray-100"
-                    style={{ background:"linear-gradient(135deg,rgba(248,250,252,0.9),rgba(238,242,255,0.3))" }}>
+                    style={{ background:"linear-gradient(135deg,rgba(59,130,246,0.14),rgba(59,130,246,0.14))" }}>
                     <div className="flex items-start justify-between gap-4 flex-wrap">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-2 flex-wrap">

@@ -107,24 +107,24 @@ const ENGINE_RELEASES = [
 ];
 
 const KIND_STYLE: Record<string, { bg: string; text: string; label: string }> = {
-  added:      { bg:"#f0fdf4", text:"#15803d", label:"Added"      },
-  changed:    { bg:"#eff6ff", text:"#1d4ed8", label:"Changed"     },
-  deprecated: { bg:"#fffbeb", text:"#b45309", label:"Deprecated"  },
-  removed:    { bg:"#fff1f2", text:"#be123c", label:"Removed"     },
-  fixed:      { bg:"#f0fdf4", text:"#15803d", label:"Fixed"       },
-  security:   { bg:"#ede9fe", text:"#6d28d9", label:"Security"    },
+  added:      { bg:"rgba(34,197,94,0.12)", text:"#86efac", label:"Added"      },
+  changed:    { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", label:"Changed"     },
+  deprecated: { bg:"rgba(234,179,8,0.12)", text:"#fdba74", label:"Deprecated"  },
+  removed:    { bg:"rgba(239,68,68,0.12)", text:"#fda4af", label:"Removed"     },
+  fixed:      { bg:"rgba(34,197,94,0.12)", text:"#86efac", label:"Fixed"       },
+  security:   { bg:"rgba(139,92,246,0.12)", text:"#c4b5fd", label:"Security"    },
 };
 
 const TYPE_STYLE: Record<string, { bg: string; text: string; border: string }> = {
   release: { bg:"linear-gradient(135deg,#6366f1,#7c3aed)", text:"#ffffff", border:"transparent" },
-  beta:    { bg:"#eff6ff",                                   text:"#1d4ed8", border:"#bfdbfe"     },
-  patch:   { bg:"#f8fafc",                                   text:"#475569", border:"#e2e8f0"     },
+  beta:    { bg:"rgba(59,130,246,0.12)",                                   text:"#93c5fd", border:"rgba(59,130,246,0.38)"     },
+  patch:   { bg:"rgba(59,130,246,0.12)",                                   text:"#93c5fd", border:"rgba(59,130,246,0.38)"     },
 };
 
 export default function ChangelogPage() {
   const tz = useTimezone();
   return (
-    <div className="min-h-screen" style={{ background:"#f8fafc" }}>
+    <div className="min-h-screen" style={{ background:"rgba(59,130,246,0.12)" }}>
       <div className="max-w-2xl mx-auto py-16 px-4">
 
         {/* Header */}

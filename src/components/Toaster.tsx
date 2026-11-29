@@ -4,7 +4,7 @@ import { useToast, type ToastVariant } from "@/lib/toast";
 
 const VARIANT: Record<ToastVariant, { bg:string; border:string; icon:JSX.Element; title:string; progress:string }> = {
   success: {
-    bg:"#f0fdf4", border:"#bbf7d0", progress:"#10b981", title:"#15803d",
+    bg:"rgba(34,197,94,0.12)", border:"rgba(34,197,94,0.38)", progress:"#10b981", title:"#86efac",
     icon:(
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
@@ -12,7 +12,7 @@ const VARIANT: Record<ToastVariant, { bg:string; border:string; icon:JSX.Element
     ),
   },
   error: {
-    bg:"#fef2f2", border:"#fecdd3", progress:"#ef4444", title:"#be123c",
+    bg:"rgba(239,68,68,0.12)", border:"rgba(244,63,94,0.38)", progress:"#ef4444", title:"#fda4af",
     icon:(
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
@@ -20,7 +20,7 @@ const VARIANT: Record<ToastVariant, { bg:string; border:string; icon:JSX.Element
     ),
   },
   warning: {
-    bg:"#fffbeb", border:"#fde68a", progress:"#f59e0b", title:"#b45309",
+    bg:"rgba(234,179,8,0.12)", border:"rgba(234,179,8,0.38)", progress:"#f59e0b", title:"#fdba74",
     icon:(
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
@@ -29,7 +29,7 @@ const VARIANT: Record<ToastVariant, { bg:string; border:string; icon:JSX.Element
     ),
   },
   info: {
-    bg:"#eff6ff", border:"#bfdbfe", progress:"#3b82f6", title:"#1d4ed8",
+    bg:"rgba(59,130,246,0.12)", border:"rgba(59,130,246,0.38)", progress:"#3b82f6", title:"#93c5fd",
     icon:(
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>

@@ -25,7 +25,7 @@ type ApiOrg = OrgMetrics & { id: string; slug: string; name: string; github_org:
 type OrgView = ListedOrg & { is_current: boolean };
 
 const RISK_COLOR: Record<string, string> = { CRITICAL: "#ef4444", HIGH: "#f97316", MEDIUM: "#f59e0b", LOW: "#22c55e", UNKNOWN: "#94a3b8" };
-const PLAN_BADGE = { bg: "#fef3c7", text: "#92400e" };   // the only plan: the free trial
+const PLAN_BADGE = { bg: "rgba(234,179,8,0.24)", text: "#fdba74" };   // the only plan: the free trial
 const HEALTH_STYLE: Record<OrgHealth, string> = {
   at_risk: "bg-rose-50 text-rose-700 ring-rose-200", watch: "bg-amber-50 text-amber-800 ring-amber-200",
   healthy: "bg-emerald-50 text-emerald-700 ring-emerald-200", inactive: "bg-gray-100 text-gray-600 ring-gray-200", new: "bg-sky-50 text-sky-700 ring-sky-200",

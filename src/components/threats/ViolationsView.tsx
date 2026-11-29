@@ -202,7 +202,7 @@ function InlineCodeReview({ scanId, filePath, onResolve, onReopen, canAttest }: 
       {/* Risk signals */}
       {indicators.length > 0 && (
         <div className="px-5 py-3 flex flex-wrap gap-2 border-b border-gray-100"
-          style={{ background:"rgba(248,250,252,0.8)" }}>
+          style={{ background:"rgba(59,130,246,0.14)" }}>
           <span className="text-[9px] font-black uppercase tracking-wider text-gray-400 self-center">Detected signals:</span>
           {indicators.map(sig => {
             const instances = (file?.indicators ?? []).filter(i => i.id === sig);
@@ -243,7 +243,7 @@ function InlineCodeReview({ scanId, filePath, onResolve, onReopen, canAttest }: 
 
       {/* Reviewer action bar */}
       <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100"
-        style={{ background:"rgba(248,250,252,0.7)" }}>
+        style={{ background:"rgba(59,130,246,0.14)" }}>
         <p className="text-[10px] text-gray-400 max-w-sm leading-relaxed">
           {canAttest
             ? <>Reviewed it and it&apos;s acceptable? Attest it — a signed review that unblocks the merge. Close it without review only for a false alarm or a file fixed in a later commit.</>
@@ -295,15 +295,15 @@ function readLocalDetails() {
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 
 const SEV_STYLE: Record<VSeverity, { bg:string; text:string; border:string; dot:string }> = {
-  CRITICAL: { bg:"#ede9fe", text:"#5b21b6", border:"#c4b5fd", dot:"#7c3aed" },
-  HIGH:     { bg:"#ffedd5", text:"#7c2d12", border:"#fed7aa", dot:"#f97316" },
-  MEDIUM:   { bg:"#fef3c7", text:"#78350f", border:"#fde68a", dot:"#f59e0b" },
+  CRITICAL: { bg:"rgba(139,92,246,0.12)", text:"#c4b5fd", border:"rgba(139,92,246,0.38)", dot:"#7c3aed" },
+  HIGH:     { bg:"rgba(245,158,11,0.17)", text:"#fdba74", border:"rgba(245,158,11,0.38)", dot:"#f97316" },
+  MEDIUM:   { bg:"rgba(234,179,8,0.24)", text:"#fdba74", border:"rgba(234,179,8,0.38)", dot:"#f59e0b" },
 };
 
 const STATUS_STYLE: Record<VStatus, { bg:string; text:string; border:string; label:string }> = {
-  open:       { bg:"#fef2f2", text:"#be123c", border:"#fecdd3", label:"Open"       },
-  in_review:  { bg:"#fffbeb", text:"#b45309", border:"#fde68a", label:"In Review"  },
-  resolved:   { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0", label:"Resolved"   },
+  open:       { bg:"rgba(239,68,68,0.12)", text:"#fda4af", border:"rgba(244,63,94,0.38)", label:"Open"       },
+  in_review:  { bg:"rgba(234,179,8,0.12)", text:"#fdba74", border:"rgba(234,179,8,0.38)", label:"In Review"  },
+  resolved:   { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)", label:"Resolved"   },
 };
 
 const TYPE_LABELS: Record<VType, string> = {
@@ -781,7 +781,7 @@ export default function ViolationsView() {
         {/* Error banner */}
         {loadError && !loading && (
           <div className="animate-fade-up flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border"
-            style={{ background:"#fef2f2", borderColor:"#fecdd3" }}>
+            style={{ background:"rgba(239,68,68,0.12)", borderColor:"rgba(244,63,94,0.38)" }}>
             <p className="text-sm text-rose-700">
               <span className="font-bold">Couldn&apos;t load violations.</span> {loadError}
             </p>
@@ -795,10 +795,10 @@ export default function ViolationsView() {
         {/* Summary cards — click to filter */}
         <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label:"Open Violations", value:open,     color:"#ef4444", bg:"#fef2f2", status:"open"      as VStatus|"all", info:{ title:"Open Violations", description:"Policy violations with status 'Open' — not yet acknowledged or under review. These require immediate action." } },
-            { label:"Critical Active", value:critical, color:"#7c3aed", bg:"#ede9fe", status:"all"       as VStatus|"all", info:{ title:"Critical Active",  description:"Violations with CRITICAL severity that have not been resolved. CRITICAL = likelihood × impact ≥ 20, or CRITICAL-risk file unattested." } },
-            { label:"SLA Breaches",    value:slaOver,  color:"#f97316", bg:"#fff7ed", status:"open"      as VStatus|"all", info:{ title:"SLA Breaches",    description:"Violations where the remediation deadline has passed. CRITICAL files must be resolved within 24h; HIGH within 48h." } },
-            { label:"In Review",       value:inReview, color:"#f59e0b", bg:"#fffbeb", status:"in_review" as VStatus|"all", info:{ title:"In Review",       description:"Violations with status 'In Review' — a reviewer has started working on them but they are not yet resolved." } },
+            { label:"Open Violations", value:open,     color:"#ef4444", bg:"rgba(239,68,68,0.12)", status:"open"      as VStatus|"all", info:{ title:"Open Violations", description:"Policy violations with status 'Open' — not yet acknowledged or under review. These require immediate action." } },
+            { label:"Critical Active", value:critical, color:"#7c3aed", bg:"rgba(139,92,246,0.12)", status:"all"       as VStatus|"all", info:{ title:"Critical Active",  description:"Violations with CRITICAL severity that have not been resolved. CRITICAL = likelihood × impact ≥ 20, or CRITICAL-risk file unattested." } },
+            { label:"SLA Breaches",    value:slaOver,  color:"#f97316", bg:"rgba(245,158,11,0.12)", status:"open"      as VStatus|"all", info:{ title:"SLA Breaches",    description:"Violations where the remediation deadline has passed. CRITICAL files must be resolved within 24h; HIGH within 48h." } },
+            { label:"In Review",       value:inReview, color:"#f59e0b", bg:"rgba(234,179,8,0.12)", status:"in_review" as VStatus|"all", info:{ title:"In Review",       description:"Violations with status 'In Review' — a reviewer has started working on them but they are not yet resolved." } },
           ].map(s => (
             <div key={s.label}
               className="rounded-2xl p-4 border"
@@ -1184,7 +1184,7 @@ export default function ViolationsView() {
 
                 {/* Note input */}
                 {expandedNote === v.id && (
-                  <div className="px-5 pb-4 border-t border-gray-100" style={{ background:"rgba(238,242,255,0.3)" }}>
+                  <div className="px-5 pb-4 border-t border-gray-100" style={{ background:"rgba(59,130,246,0.14)" }}>
                     <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest mt-3 mb-2">Reviewer Note</p>
                     <textarea
                       value={violationNote}
@@ -1204,7 +1204,7 @@ export default function ViolationsView() {
 
                 {/* Remediation checklist — always visible when not resolved */}
                 {v.status !== "resolved" && REMEDIATION[v.type] && (
-                  <div className="px-5 pb-4 border-t border-gray-100" style={{ background:"rgba(248,250,252,0.8)" }}>
+                  <div className="px-5 pb-4 border-t border-gray-100" style={{ background:"rgba(59,130,246,0.14)" }}>
                     <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mt-3 mb-2">Remediation Steps</p>
                     <div className="space-y-1.5">
                       {REMEDIATION[v.type].map((step, i) => (

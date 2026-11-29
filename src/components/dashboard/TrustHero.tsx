@@ -55,7 +55,7 @@ function Ring({ total, color }: { total: number | null; color: string }) {
       <circle className="tl-ring-draw" cx="66" cy="66" r={r} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round"
         strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 66 66)" style={{ transition: "stroke-dasharray 0.8s ease" }} />
       <text x="66" y="64" textAnchor="middle" fill="#fff" fontSize="32" fontWeight="900" style={{ fontVariantNumeric: "tabular-nums" }}><CountUp as="tspan" value={total ?? "—"} duration={1300} /></text>
-      <text x="66" y="84" textAnchor="middle" fill="rgba(255,255,255,0.45)" fontSize="11" fontWeight="600">of 1000</text>
+      <text x="66" y="84" textAnchor="middle" fill="rgba(255,255,255,0.06)" fontSize="11" fontWeight="600">of 1000</text>
     </svg>
   );
 }
@@ -102,9 +102,8 @@ export default function TrustHero({ score, history, demoTotal, loading }: {
       style={{ background: "radial-gradient(120% 140% at 0% 0%, #312e81 0%, #1e1b4b 38%, #0b1020 100%)" }}>
       <div className="tl-orb absolute pointer-events-none" aria-hidden="true" />
       <div className="tl-orb2 absolute pointer-events-none" aria-hidden="true" />
-      <div className="tl-pills" aria-hidden="true"><span /><span /><span /></div>
       <div className="absolute inset-0 pointer-events-none opacity-[0.07]"
-        style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)", backgroundSize: "28px 28px" }} />
+        style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)", backgroundSize: "28px 28px" }} />
       {/* Score and "Do next" side by side; the six drivers get a full-width row below, so labels fit on one line. */}
       <div className="relative grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] gap-8 lg:gap-x-12 lg:gap-y-6 p-6 sm:p-8">
 

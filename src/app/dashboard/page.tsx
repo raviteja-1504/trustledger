@@ -403,7 +403,7 @@ export default function DashboardPage() {
 
   return (
     <AuthGuard>
-      <div className="mc max-w-[1500px] mx-auto space-y-8 pb-16">
+      <div className="max-w-[1500px] mx-auto space-y-8 pb-16">
 
         <PlanBanner />
 

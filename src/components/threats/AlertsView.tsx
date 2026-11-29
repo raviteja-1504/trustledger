@@ -228,17 +228,17 @@ function deriveAlerts(data: DashboardData): Alert[] {
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const SEV_STYLE: Record<AlertSeverity, { bg:string; text:string; border:string; dot:string; ring:string }> = {
-  P1: { bg:"#fef2f2", text:"#be123c", border:"#fecdd3", dot:"#ef4444", ring:"rgba(239,68,68,0.2)" },
-  P2: { bg:"#fffbeb", text:"#b45309", border:"#fde68a", dot:"#f59e0b", ring:"rgba(245,158,11,0.2)" },
-  P3: { bg:"#eff6ff", text:"#1d4ed8", border:"#bfdbfe", dot:"#3b82f6", ring:"rgba(59,130,246,0.2)" },
-  P4: { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0", dot:"#22c55e", ring:"rgba(34,197,94,0.2)"  },
+  P1: { bg:"rgba(239,68,68,0.12)", text:"#fda4af", border:"rgba(244,63,94,0.38)", dot:"#ef4444", ring:"rgba(239,68,68,0.2)" },
+  P2: { bg:"rgba(234,179,8,0.12)", text:"#fdba74", border:"rgba(234,179,8,0.38)", dot:"#f59e0b", ring:"rgba(245,158,11,0.2)" },
+  P3: { bg:"rgba(59,130,246,0.12)", text:"#93c5fd", border:"rgba(59,130,246,0.38)", dot:"#3b82f6", ring:"rgba(59,130,246,0.2)" },
+  P4: { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)", dot:"#22c55e", ring:"rgba(34,197,94,0.2)"  },
 };
 
 const STATUS_STYLE: Record<AlertStatus, { bg:string; text:string; border:string; label:string }> = {
-  firing:       { bg:"#fef2f2", text:"#be123c", border:"#fecdd3", label:"Firing"       },
-  acknowledged: { bg:"#fffbeb", text:"#b45309", border:"#fde68a", label:"Acknowledged" },
-  snoozed:      { bg:"#f0f9ff", text:"#0369a1", border:"#bae6fd", label:"Snoozed"      },
-  resolved:     { bg:"#f0fdf4", text:"#15803d", border:"#bbf7d0", label:"Resolved"     },
+  firing:       { bg:"rgba(239,68,68,0.12)", text:"#fda4af", border:"rgba(244,63,94,0.38)", label:"Firing"       },
+  acknowledged: { bg:"rgba(234,179,8,0.12)", text:"#fdba74", border:"rgba(234,179,8,0.38)", label:"Acknowledged" },
+  snoozed:      { bg:"rgba(14,165,233,0.12)", text:"#7dd3fc", border:"rgba(14,165,233,0.38)", label:"Snoozed"      },
+  resolved:     { bg:"rgba(34,197,94,0.12)", text:"#86efac", border:"rgba(34,197,94,0.38)", label:"Resolved"     },
 };
 
 const SOURCE_ICON: Record<AlertSource, JSX.Element> = {
@@ -770,7 +770,7 @@ export default function AlertsView() {
 
         {/* Expanded panel */}
         {open && (
-          <div className="border-t border-gray-100 space-y-4 px-5 py-4" style={{ background:"rgba(248,250,252,0.8)" }}>
+          <div className="border-t border-gray-100 space-y-4 px-5 py-4" style={{ background:"rgba(59,130,246,0.14)" }}>
             {/* Full body */}
             <div>
               <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1.5">Alert Details</p>
@@ -939,22 +939,22 @@ export default function AlertsView() {
         {/* Summary — clickable */}
         <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-4 gap-3">
           {([
-            { label:"Firing",       value:firing,  color:"#ef4444", bg:"#fef2f2",
+            { label:"Firing",       value:firing,  color:"#ef4444", bg:"rgba(239,68,68,0.12)",
               active: filterStat==="firing" && filterSev==="all",
               onClick: () => { setFilterStat("firing"); setFilterSev("all"); },
               pulse: firing > 0,
               info:{ title:"Firing Alerts", description:"Alerts currently active and requiring attention. Auto-derived from scan data — new critical files or SLA breaches automatically create firing alerts." } },
-            { label:"P1 Firing",   value:p1,      color:"#7c3aed", bg:"#ede9fe",
+            { label:"P1 Firing",   value:p1,      color:"#7c3aed", bg:"rgba(139,92,246,0.12)",
               active: filterSev==="P1" && filterStat==="firing",
               onClick: () => { setFilterSev("P1"); setFilterStat("firing"); },
               pulse: p1 > 0,
               info:{ title:"P1 — Critical", description:"P1 is the highest priority. These alerts have a 1-hour SLA and indicate immediate security risk (exposed secrets, hallucinated packages, CRITICAL unattested files)." } },
-            { label:"Acknowledged", value:acked,  color:"#f59e0b", bg:"#fffbeb",
+            { label:"Acknowledged", value:acked,  color:"#f59e0b", bg:"rgba(234,179,8,0.12)",
               active: filterStat==="acknowledged",
               onClick: () => { setFilterStat("acknowledged"); setFilterSev("all"); },
               pulse: false,
               info:{ title:"Acknowledged", description:"Alerts a reviewer has seen and is actively working on. Acknowledging does not resolve — the underlying issue still needs fixing." } },
-            { label:"Snoozed",     value:snoozed, color:"#0891b2", bg:"#f0f9ff",
+            { label:"Snoozed",     value:snoozed, color:"#0891b2", bg:"rgba(14,165,233,0.12)",
               active: filterStat==="snoozed",
               onClick: () => { setFilterStat("snoozed"); setFilterSev("all"); },
               pulse: false,
@@ -1093,7 +1093,7 @@ export default function AlertsView() {
                 const maxSevStyle = SEV_STYLE[maxSev];
                 return (
                   <div key={gid} className="section-card overflow-hidden divide-y divide-gray-50">
-                    <div className="flex items-center gap-2 px-5 py-2.5 border-b border-gray-100" style={{ background:"rgba(248,250,252,0.7)" }}>
+                    <div className="flex items-center gap-2 px-5 py-2.5 border-b border-gray-100" style={{ background:"rgba(59,130,246,0.14)" }}>
                       <div className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-black text-white shrink-0"
                         style={{ background: maxSevStyle.dot }}>{maxSev}</div>
                       <span className="text-[9px] font-bold text-gray-400">{groupType}</span>

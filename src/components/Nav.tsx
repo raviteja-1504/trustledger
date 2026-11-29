@@ -55,11 +55,11 @@ function XIcon() {
 // ── Level config ──────────────────────────────────────────────────────────────
 
 const LEVEL: Record<NotifLevel, { dot: string; bg: string; border: string; label: string }> = {
-  critical: { dot: "#7c3aed", bg: "rgba(237,233,254,0.7)",  border: "rgba(167,139,250,0.3)", label: "CRITICAL" },
-  high:     { dot: "#f97316", bg: "rgba(255,237,213,0.6)",  border: "rgba(251,146,60,0.3)",  label: "HIGH"     },
+  critical: { dot: "#7c3aed", bg: "rgba(139,92,246,0.14)",  border: "rgba(167,139,250,0.3)", label: "CRITICAL" },
+  high:     { dot: "#f97316", bg: "rgba(245,158,11,0.14)",  border: "rgba(251,146,60,0.3)",  label: "HIGH"     },
   warning:  { dot: "#f59e0b", bg: "rgba(254,243,199,0.6)",  border: "rgba(252,211,77,0.3)",  label: "WARN"     },
-  info:     { dot: "#6366f1", bg: "rgba(238,242,255,0.6)",  border: "rgba(165,180,252,0.3)", label: "INFO"     },
-  success:  { dot: "#10b981", bg: "rgba(209,250,229,0.6)",  border: "rgba(110,231,183,0.3)", label: "OK"       },
+  info:     { dot: "#6366f1", bg: "rgba(59,130,246,0.14)",  border: "rgba(165,180,252,0.3)", label: "INFO"     },
+  success:  { dot: "#10b981", bg: "rgba(34,197,94,0.14)",  border: "rgba(110,231,183,0.3)", label: "OK"       },
 };
 
 // ── Time-ago ──────────────────────────────────────────────────────────────────
@@ -147,10 +147,10 @@ function NotificationDropdown({ onClose, notifications, unread, markRead, markAl
       ref={ref}
       className="absolute right-0 top-full mt-2 w-[360px] rounded-2xl overflow-hidden z-50"
       style={{
-        background: "rgba(255,255,255,0.97)",
+        background: "rgba(255,255,255,0.06)",
         backdropFilter: "blur(20px) saturate(180%)",
         WebkitBackdropFilter: "blur(20px) saturate(180%)",
-        border: "1px solid rgba(226,232,240,0.8)",
+        border: "1px solid rgba(59,130,246,0.14)",
         boxShadow: "0 8px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)",
       }}
     >
@@ -206,7 +206,7 @@ function NotificationDropdown({ onClose, notifications, unread, markRead, markAl
 
       {/* Footer */}
         <div className="px-4 py-2.5 border-t border-gray-100 flex items-center justify-between"
-          style={{ background: "rgba(248,250,252,0.8)" }}>
+          style={{ background: "rgba(59,130,246,0.14)" }}>
           <Link href="/notifications" className="text-[10px] text-indigo-500 hover:text-indigo-700 font-semibold transition-colors">
             View all →
           </Link>
@@ -243,10 +243,10 @@ function BellButton() {
         className="relative w-9 h-9 rounded-xl flex items-center justify-center transition-all"
         style={{
           color: open ? "#6366f1" : "#94a3b8",
-          background: open ? "rgba(238,242,255,0.9)" : "transparent",
+          background: open ? "rgba(59,130,246,0.14)" : "transparent",
         }}
         onMouseEnter={e => {
-          if (!open) (e.currentTarget as HTMLElement).style.background = "rgba(248,250,252,0.9)";
+          if (!open) (e.currentTarget as HTMLElement).style.background = "rgba(59,130,246,0.14)";
           (e.currentTarget as HTMLElement).style.color = "#6366f1";
         }}
         onMouseLeave={e => {
@@ -404,11 +404,11 @@ export default function Nav({
     <header
       className="h-14 shrink-0 z-10 relative flex items-center justify-between px-3 sm:px-6"
       style={{
-        background: "rgba(255,255,255,0.95)",
+        background: "rgba(255,255,255,0.06)",
         backdropFilter: "blur(12px) saturate(150%)",
         WebkitBackdropFilter: "blur(12px) saturate(150%)",
-        borderBottom: "1px solid rgba(226,232,240,0.7)",
-        boxShadow: "0 1px 0 rgba(255,255,255,0.8), 0 1px 6px rgba(0,0,0,0.04)",
+        borderBottom: "1px solid rgba(59,130,246,0.14)",
+        boxShadow: "0 1px 0 rgba(255,255,255,0.06), 0 1px 6px rgba(0,0,0,0.04)",
       }}
     >
       {/* Mobile menu button */}
@@ -473,49 +473,8 @@ export default function Nav({
           <span>Search</span>
           <kbd className="font-mono text-[10px] bg-white border border-gray-200 px-1 py-0.5 rounded">⌘K</kbd>
         </button>
-        <DarkModeToggle />
         <BellButton />
       </div>
     </header>
-  );
-}
-
-function DarkModeToggle() {
-  const [theme, setTheme] = useState<"light"|"dark"|"system">("system");
-
-  useEffect(() => {
-    const saved = localStorage.getItem("tl_theme") as "light"|"dark"|"system" | null;
-    const t = saved ?? "system";
-    setTheme(t);
-    document.documentElement.setAttribute("data-theme", t);
-  }, []);
-
-  function toggle() {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("tl_theme", next);
-  }
-
-  return (
-    <button onClick={toggle}
-      className="w-9 h-9 rounded-xl flex items-center justify-center transition-all text-gray-400 hover:text-gray-600"
-      style={{ background:"transparent" }}
-      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "rgba(248,250,252,0.9)"; (e.currentTarget as HTMLElement).style.color = "#6366f1"; }}
-      onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "#94a3b8"; }}
-      aria-label="Toggle dark mode">
-      {theme === "dark" ? (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
-          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-          <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
-          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-        </svg>
-      ) : (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-        </svg>
-      )}
-    </button>
   );
 }

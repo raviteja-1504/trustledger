@@ -21,8 +21,8 @@ function CustomTooltip({ active, payload, label }: {
     <div
       className="px-4 py-3 text-sm"
       style={{
-        background: "rgba(255,255,255,0.95)",
-        border: "1px solid rgba(226,232,240,0.8)",
+        background: "rgba(255,255,255,0.06)",
+        border: "1px solid rgba(59,130,246,0.14)",
         borderRadius: "16px",
         boxShadow: "0 8px 32px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.06)",
         backdropFilter: "blur(12px)",
@@ -59,7 +59,7 @@ export default function SLATrendChart({ data }: { data: SLATrendPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
       <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="2 4" stroke="rgba(226,232,240,0.8)" vertical={false} />
+        <CartesianGrid strokeDasharray="2 4" stroke="rgba(59,130,246,0.14)" vertical={false} />
 
         <XAxis
           dataKey="date"

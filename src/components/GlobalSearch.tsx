@@ -175,7 +175,7 @@ export default function GlobalSearch() {
       onClick={() => setOpen(false)}>
 
       <div className="w-full max-w-xl rounded-2xl overflow-hidden shadow-2xl"
-        style={{ background: "#fff", border: "1px solid rgba(226,232,240,0.9)", boxShadow: "0 24px 64px rgba(0,0,0,0.2)" }}
+        style={{ background: "rgba(255,255,255,0.045)", border: "1px solid rgba(59,130,246,0.14)", boxShadow: "0 24px 64px rgba(0,0,0,0.2)" }}
         onClick={e => e.stopPropagation()}>
 
         {/* Search input */}
@@ -237,7 +237,7 @@ export default function GlobalSearch() {
 
         {/* Footer */}
         <div className="px-4 py-2.5 border-t border-gray-100 flex items-center gap-4"
-          style={{ background: "rgba(248,250,252,0.8)" }}>
+          style={{ background: "rgba(59,130,246,0.14)" }}>
           <span className="text-[10px] text-gray-400 flex items-center gap-1">
             <kbd className="font-mono bg-white border border-gray-200 px-1 rounded text-[9px]">↑↓</kbd> navigate
           </span>

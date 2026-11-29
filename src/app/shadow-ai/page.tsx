@@ -23,10 +23,10 @@ interface Policy { allowed: string[]; updated_at?: string; updated_by?: string |
 interface ShadowResponse { policy: Policy | null; tools: AiTool[]; detections: Detection[]; summary: ShadowSummary; window_days: number; scope: "own" | "org"; truncated?: boolean }
 
 const STATUS_STYLE: Record<ShadowStatus, { bg: string; text: string; border: string; label: string }> = {
-  open:          { bg: "#fef2f2", text: "#be123c", border: "#fecdd3", label: "Open" },
-  investigating: { bg: "#fffbeb", text: "#b45309", border: "#fde68a", label: "Investigating" },
-  acceptable:    { bg: "#f0f9ff", text: "#0369a1", border: "#bae6fd", label: "Accepted" },
-  resolved:      { bg: "#f0fdf4", text: "#15803d", border: "#bbf7d0", label: "Resolved" },
+  open:          { bg: "rgba(239,68,68,0.12)", text: "#fda4af", border: "rgba(244,63,94,0.38)", label: "Open" },
+  investigating: { bg: "rgba(234,179,8,0.12)", text: "#fdba74", border: "rgba(234,179,8,0.38)", label: "Investigating" },
+  acceptable:    { bg: "rgba(14,165,233,0.12)", text: "#7dd3fc", border: "rgba(14,165,233,0.38)", label: "Accepted" },
+  resolved:      { bg: "rgba(34,197,94,0.12)", text: "#86efac", border: "rgba(34,197,94,0.38)", label: "Resolved" },
 };
 const APPROVAL_STYLE = {
   approved:     { cls: "bg-green-50 text-green-700 border-green-200", label: "Approved" },
@@ -217,10 +217,10 @@ export default function ShadowAIPage() {
           <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-5 gap-3">
             {[
               { label: "Open violations", value: s.open_violations, color: s.open_violations ? "#dc2626" : "#16a34a", info: "Explicit evidence of an unapproved tool, still open or under investigation." },
-              { label: "Policy compliance", value: pct(s.compliance), color: "#4338ca", info: "Share of explicit AI-tool evidence that is for approved tools. Accepted and resolved violations are excluded." },
+              { label: "Policy compliance", value: pct(s.compliance), color: "#a5b4fc", info: "Share of explicit AI-tool evidence that is for approved tools. Accepted and resolved violations are excluded." },
               { label: "Tools in use", value: s.by_tool.filter(t => t.detections > 0).length, color: "#0f766e", info: "Distinct AI tools with evidence in this window, including hints." },
               { label: "Developers affected", value: s.developers_with_violations, color: "#b45309", info: "Pull request authors with at least one open violation." },
-              { label: "Needs review", value: s.needs_review ?? s.unidentified, color: "#92400e", info: "AI use with no identifiable tool (e.g. AGENTS.md), or tools nobody has approved or rejected yet -- minus what a reviewer has accepted or resolved." },
+              { label: "Needs review", value: s.needs_review ?? s.unidentified, color: "#fdba74", info: "AI use with no identifiable tool (e.g. AGENTS.md), or tools nobody has approved or rejected yet -- minus what a reviewer has accepted or resolved." },
             ].map(c => (
               <div key={c.label} className="rounded-2xl p-4 border border-gray-200 bg-white">
                 <p className="text-2xl font-black tabular-nums" style={{ color: c.color }}>{c.value}</p>

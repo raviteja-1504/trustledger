@@ -151,7 +151,7 @@ export default function StatsCard({ label, value, sub, icon, color, trend, ringV
     <div
       className="relative bg-white rounded-2xl transition-all duration-200 hover:-translate-y-0.5 group"
       style={{
-        border: "1px solid rgba(226,232,240,0.8)",
+        border: "1px solid rgba(59,130,246,0.14)",
         boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,1)",
         /* overflow-visible so tooltip can escape the card boundary */
       }}

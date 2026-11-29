@@ -700,7 +700,7 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-12"
-      style={{ background: "linear-gradient(135deg,#f8fafc 0%,#eff6ff 50%,#f8fafc 100%)" }}>
+      style={{ background: "linear-gradient(135deg,rgba(59,130,246,0.12) 0%,rgba(59,130,246,0.12) 50%,rgba(59,130,246,0.12) 100%)" }}>
       <div className="w-full max-w-lg">
 
         {/* Progress bar */}

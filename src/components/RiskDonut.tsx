@@ -18,8 +18,8 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: { name
   return (
     <div className="px-3 py-2 text-xs font-semibold"
       style={{
-        background: "rgba(255,255,255,0.95)",
-        border: "1px solid rgba(226,232,240,0.8)",
+        background: "rgba(255,255,255,0.06)",
+        border: "1px solid rgba(59,130,246,0.14)",
         borderRadius: "12px",
         boxShadow: "0 4px 16px rgba(0,0,0,0.10)",
         backdropFilter: "blur(8px)",
@@ -48,7 +48,7 @@ function AttestBar({ pct }: { pct: number }) {
         <span className="text-xs font-semibold text-gray-600">Attestation coverage</span>
         <span className="text-sm font-black tabular-nums" style={{ color }}>{pct}%</span>
       </div>
-      <div className="h-2 rounded-full overflow-hidden" style={{ background: "rgba(226,232,240,0.6)" }}>
+      <div className="h-2 rounded-full overflow-hidden" style={{ background: "rgba(59,130,246,0.14)" }}>
         <div
           className="h-full rounded-full transition-all duration-700"
           style={{ width: `${pct}%`, background: gradient }}
@@ -128,7 +128,7 @@ export default function RiskDonut({ data, attestationRate, totals: exactTotals }
           <div key={d.name} className="flex items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
             <span className="text-xs font-bold text-gray-700 w-16">{d.name}</span>
-            <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(226,232,240,0.6)" }}>
+            <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(59,130,246,0.14)" }}>
               <div
                 className="h-full rounded-full transition-all duration-700"
                 style={{ width: `${(d.value / total) * 100}%`, background: d.color }}

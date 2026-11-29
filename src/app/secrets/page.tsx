@@ -75,9 +75,9 @@ function ExternalIcon() {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 const SEV: Record<SecretSeverity, { bg: string; text: string; border: string; dot: string }> = {
-  CRITICAL: { bg: "#ede9fe", text: "#5b21b6", border: "#c4b5fd", dot: "#7c3aed" },
-  HIGH:     { bg: "#ffedd5", text: "#7c2d12", border: "#fed7aa", dot: "#f97316" },
-  MEDIUM:   { bg: "#fef3c7", text: "#78350f", border: "#fde68a", dot: "#f59e0b" },
+  CRITICAL: { bg: "rgba(139,92,246,0.12)", text: "#c4b5fd", border: "rgba(139,92,246,0.38)", dot: "#7c3aed" },
+  HIGH:     { bg: "rgba(245,158,11,0.17)", text: "#fdba74", border: "rgba(245,158,11,0.38)", dot: "#f97316" },
+  MEDIUM:   { bg: "rgba(234,179,8,0.24)", text: "#fdba74", border: "rgba(234,179,8,0.38)", dot: "#f59e0b" },
 };
 
 function timeAgo(iso: string) {
@@ -234,10 +234,10 @@ export default function SecretsPage() {
         {/* Summary cards */}
         <div className="animate-fade-up grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label: "Total Detected",  value: bySevRepo.length, color: "#6366f1", bg: "#eef2ff", info: { title: "Total Detected",  description: "All hardcoded credentials found across scanned repos — API keys, passwords, tokens, secrets. Every occurrence is flagged regardless of whether it's already been rotated." } },
-            { label: "Critical Open",   value: critical,        color: "#7c3aed", bg: "#ede9fe", info: { title: "Critical Open",   description: "CRITICAL-severity secrets (production API keys, DB passwords, JWT signing secrets) that are still in 'Open' status and haven't been rotated." } },
-            { label: "Open",            value: open,            color: "#ef4444", bg: "#fef2f2", info: { title: "Open Secrets",    description: "All secrets not yet marked as resolved. Click a finding and choose 'Resolved' once the credential has been rotated and removed from source." } },
-            { label: "Resolved",        value: resolved,        color: "#10b981", bg: "#f0fdf4", info: { title: "Resolved",        description: "Secrets confirmed rotated and removed from source code. Mark resolved only after the credential is invalidated in the issuing system (Stripe, AWS, etc.)." } },
+            { label: "Total Detected",  value: bySevRepo.length, color: "#6366f1", bg: "rgba(59,130,246,0.12)", info: { title: "Total Detected",  description: "All hardcoded credentials found across scanned repos — API keys, passwords, tokens, secrets. Every occurrence is flagged regardless of whether it's already been rotated." } },
+            { label: "Critical Open",   value: critical,        color: "#7c3aed", bg: "rgba(139,92,246,0.12)", info: { title: "Critical Open",   description: "CRITICAL-severity secrets (production API keys, DB passwords, JWT signing secrets) that are still in 'Open' status and haven't been rotated." } },
+            { label: "Open",            value: open,            color: "#ef4444", bg: "rgba(239,68,68,0.12)", info: { title: "Open Secrets",    description: "All secrets not yet marked as resolved. Click a finding and choose 'Resolved' once the credential has been rotated and removed from source." } },
+            { label: "Resolved",        value: resolved,        color: "#10b981", bg: "rgba(34,197,94,0.12)", info: { title: "Resolved",        description: "Secrets confirmed rotated and removed from source code. Mark resolved only after the credential is invalidated in the issuing system (Stripe, AWS, etc.)." } },
           ].map(s => (
             <div key={s.label} className="rounded-2xl p-4 border"
               style={{ background: s.bg, borderColor: s.color + "30" }}>
@@ -395,7 +395,7 @@ export default function SecretsPage() {
                       {/* Expanded detail */}
                       {isOpen && (
                         <div className="px-5 pb-4 border-b border-gray-100"
-                          style={{ background: "linear-gradient(90deg,rgba(248,250,252,0.9),rgba(248,250,252,0.3))" }}>
+                          style={{ background: "linear-gradient(90deg,rgba(59,130,246,0.14),rgba(59,130,246,0.14))" }}>
                           <div className="space-y-3">
                             {/* Masked value */}
                             <div>

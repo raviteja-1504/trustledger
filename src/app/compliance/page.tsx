@@ -60,10 +60,10 @@ const PERIODS = [30, 90, 180] as const;
 const REPORT_FW: Record<FrameworkId, string> = { soc2: "SOC2", iso27001: "ISO27001", pcidss: "PCIDSS", aigov: "AIGOV" };
 const FW_COLOR: Record<FrameworkId, string> = { soc2: "#6366f1", iso27001: "#8b5cf6", pcidss: "#10b981", aigov: "#0ea5e9" };
 const STATUS_STYLE: Record<EvidenceStatus, { text: string; bg: string; border: string; dot: string }> = {
-  pass:       { text: "#065f46", bg: "#ecfdf5", border: "#a7f3d0", dot: "#10b981" },
-  partial:    { text: "#78350f", bg: "#fffbeb", border: "#fde68a", dot: "#f59e0b" },
-  fail:       { text: "#9f1239", bg: "#fff1f2", border: "#fecdd3", dot: "#f43f5e" },
-  not_tested: { text: "#475569", bg: "#f8fafc", border: "#e2e8f0", dot: "#cbd5e1" },
+  pass:       { text: "#6ee7b7", bg: "rgba(16,185,129,0.12)", border: "rgba(16,185,129,0.38)", dot: "#10b981" },
+  partial:    { text: "#fdba74", bg: "rgba(234,179,8,0.12)", border: "rgba(234,179,8,0.38)", dot: "#f59e0b" },
+  fail:       { text: "#fecdd3", bg: "rgba(239,68,68,0.12)", border: "rgba(244,63,94,0.38)", dot: "#f43f5e" },
+  not_tested: { text: "#93c5fd", bg: "rgba(59,130,246,0.12)", border: "rgba(59,130,246,0.38)", dot: "#cbd5e1" },
 };
 const ORDER: EvidenceStatus[] = ["pass", "partial", "fail", "not_tested"];
 
@@ -273,7 +273,7 @@ export default function CompliancePage() {
             return (
               <button key={f.id} onClick={() => setActiveFw(f.id)} aria-pressed={active}
                 className="text-left rounded-2xl border-2 bg-white p-4 transition-all"
-                style={{ borderColor: active ? FW_COLOR[f.id] : "rgba(226,232,240,0.9)", boxShadow: active ? `0 4px 18px ${FW_COLOR[f.id]}22` : "none" }}>
+                style={{ borderColor: active ? FW_COLOR[f.id] : "rgba(59,130,246,0.14)", boxShadow: active ? `0 4px 18px ${FW_COLOR[f.id]}22` : "none" }}>
                 <p className="text-sm font-bold text-gray-900">{f.name}</p>
                 <p className="text-[11px] text-gray-400 truncate">{f.standard}</p>
                 {counts ? (

@@ -119,10 +119,10 @@ pub fn parse_int(s: &str, default: i64) -> i64 {
 };
 
 const RISK_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  CRITICAL: { bg: "#fef2f2", text: "#be123c", border: "#fecdd3" },
-  HIGH:     { bg: "#fff7ed", text: "#c2410c", border: "#fed7aa" },
-  MEDIUM:   { bg: "#fffbeb", text: "#b45309", border: "#fde68a" },
-  LOW:      { bg: "#f0fdf4", text: "#15803d", border: "#bbf7d0" },
+  CRITICAL: { bg: "rgba(239,68,68,0.12)", text: "#fda4af", border: "rgba(244,63,94,0.38)" },
+  HIGH:     { bg: "rgba(245,158,11,0.12)", text: "#fdba74", border: "rgba(245,158,11,0.38)" },
+  MEDIUM:   { bg: "rgba(234,179,8,0.12)", text: "#fdba74", border: "rgba(234,179,8,0.38)" },
+  LOW:      { bg: "rgba(34,197,94,0.12)", text: "#86efac", border: "rgba(34,197,94,0.38)" },
 };
 
 // ── Icons ─────────────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
     "typecheck": "tsc --noEmit --skipLibCheck",
+    "gen:dark": "node scripts/gen-app-dark.cjs",
     "migrate": "npx tsx scripts/migrate.ts",
     "migrate:status": "npx tsx scripts/migrate.ts --status",
     "migrate:dry": "npx tsx scripts/migrate.ts --dry-run",

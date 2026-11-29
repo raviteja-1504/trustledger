@@ -105,7 +105,7 @@ export default function CreateOrgPage() {
               <GitHubIcon />
               Continue with GitHub
             </button>
-            <p className="text-center text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
+            <p className="text-center text-xs" style={{ color: "rgba(255,255,255,0.06)" }}>
               Already have an account?{" "}
               <a href="/login" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">
                 Sign in →
@@ -119,7 +119,7 @@ export default function CreateOrgPage() {
 
   // ── Step 2: Signed in → show org creation form ────────────────────────────
   return (
-    <div style={{ ...pageStyle, background: "linear-gradient(135deg,#f8fafc 0%,#eff6ff 50%,#f8fafc 100%)" }}>
+    <div style={{ ...pageStyle, background: "linear-gradient(135deg,rgba(59,130,246,0.12) 0%,rgba(59,130,246,0.12) 50%,rgba(59,130,246,0.12) 100%)" }}>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"

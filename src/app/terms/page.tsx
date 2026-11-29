@@ -19,7 +19,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function TermsOfServicePage() {
   return (
-    <div className="min-h-screen" style={{ background: "#f8fafc" }}>
+    <div className="min-h-screen" style={{ background: "rgba(59,130,246,0.12)" }}>
       <div className="max-w-2xl mx-auto py-16 px-4">
 
         {/* Header */}

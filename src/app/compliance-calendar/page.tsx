@@ -21,11 +21,11 @@ interface AuditEvent {
 }
 
 const TYPE_META = {
-  audit:       { label:"Audit",        color:"#6366f1", bg:"#eef2ff"  },
-  deadline:    { label:"Deadline",     color:"#ef4444", bg:"#fff1f2"  },
-  review:      { label:"Review",       color:"#f59e0b", bg:"#fffbeb"  },
-  "cert-expiry":{ label:"Cert Expiry", color:"#7c3aed", bg:"#ede9fe"  },
-  reminder:    { label:"Reminder",     color:"#10b981", bg:"#f0fdf4"  },
+  audit:       { label:"Audit",        color:"#6366f1", bg:"rgba(59,130,246,0.12)"  },
+  deadline:    { label:"Deadline",     color:"#ef4444", bg:"rgba(239,68,68,0.12)"  },
+  review:      { label:"Review",       color:"#f59e0b", bg:"rgba(234,179,8,0.12)"  },
+  "cert-expiry":{ label:"Cert Expiry", color:"#7c3aed", bg:"rgba(139,92,246,0.12)"  },
+  reminder:    { label:"Reminder",     color:"#10b981", bg:"rgba(34,197,94,0.12)"  },
 };
 
 const STATUS_META = {

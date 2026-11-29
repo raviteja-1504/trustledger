@@ -68,7 +68,7 @@ function BillingContent() {
 
         {/* Current plan: the free trial is the only plan */}
         <div className="bg-white rounded-2xl border shadow-sm overflow-hidden border-amber-200">
-          <div className="p-6 flex items-start justify-between gap-4 flex-wrap" style={{ background: "linear-gradient(135deg, #fef3c7, white)" }}>
+          <div className="p-6 flex items-start justify-between gap-4 flex-wrap" style={{ background: "linear-gradient(135deg, rgba(234,179,8,0.24), rgba(255,255,255,0.045))" }}>
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-amber-800">Current plan</span>
               <h2 className="text-2xl font-black text-gray-900">Free trial</h2>

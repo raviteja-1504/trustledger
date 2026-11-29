@@ -13,9 +13,9 @@ interface ServiceStatus {
 }
 
 const STATUS_COLORS = {
-  operational: { bg:"#f0fdf4", text:"#15803d", dot:"#22c55e", label:"Operational" },
-  degraded:    { bg:"#fffbeb", text:"#b45309", dot:"#f59e0b", label:"Degraded"    },
-  down:        { bg:"#fff1f2", text:"#be123c", dot:"#ef4444", label:"Down"        },
+  operational: { bg:"rgba(34,197,94,0.12)", text:"#86efac", dot:"#22c55e", label:"Operational" },
+  degraded:    { bg:"rgba(234,179,8,0.12)", text:"#fdba74", dot:"#f59e0b", label:"Degraded"    },
+  down:        { bg:"rgba(239,68,68,0.12)", text:"#fda4af", dot:"#ef4444", label:"Down"        },
 };
 
 export default function StatusPage() {
@@ -89,7 +89,7 @@ export default function StatusPage() {
   const overall = overallOk ? STATUS_COLORS.operational : STATUS_COLORS.degraded;
 
   return (
-    <div className="min-h-screen" style={{ background:"#f8fafc" }}>
+    <div className="min-h-screen" style={{ background:"rgba(59,130,246,0.12)" }}>
       <div className="max-w-2xl mx-auto py-16 px-4">
 
         {/* Header */}

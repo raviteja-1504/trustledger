@@ -165,7 +165,7 @@ function PercentSlider({ value, onChange, color = "#6366f1" }: {
           onChange={e => onChange(Number(e.target.value) / 100)}
           className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
           style={{
-            background: `linear-gradient(to right, ${color} 0%, ${color} ${pct}%, #e5e7eb ${pct}%, #e5e7eb 100%)`,
+            background: `linear-gradient(to right, ${color} 0%, ${color} ${pct}%, rgba(255,255,255,0.08) ${pct}%, rgba(255,255,255,0.08) 100%)`,
           }}
         />
       </div>

@@ -40,16 +40,16 @@ interface Register {
 // ── Look ─────────────────────────────────────────────────────────────────────
 
 const LEVEL: Record<RiskLevel, { bg: string; text: string; border: string }> = {
-  CRITICAL: { bg: "#ede9fe", text: "#5b21b6", border: "#c4b5fd" },
-  HIGH:     { bg: "#ffedd5", text: "#7c2d12", border: "#fed7aa" },
-  MEDIUM:   { bg: "#fef3c7", text: "#78350f", border: "#fde68a" },
-  LOW:      { bg: "#f0fdf4", text: "#15803d", border: "#bbf7d0" },
+  CRITICAL: { bg: "rgba(139,92,246,0.12)", text: "#c4b5fd", border: "rgba(139,92,246,0.38)" },
+  HIGH:     { bg: "rgba(245,158,11,0.17)", text: "#fdba74", border: "rgba(245,158,11,0.38)" },
+  MEDIUM:   { bg: "rgba(234,179,8,0.24)", text: "#fdba74", border: "rgba(234,179,8,0.38)" },
+  LOW:      { bg: "rgba(34,197,94,0.12)", text: "#86efac", border: "rgba(34,197,94,0.38)" },
 };
 const STATUS: Record<RiskStatus, { bg: string; text: string; border: string; label: string }> = {
-  open:       { bg: "#fef2f2", text: "#be123c", border: "#fecdd3", label: "Open" },
-  mitigating: { bg: "#fffbeb", text: "#b45309", border: "#fde68a", label: "Mitigating" },
-  accepted:   { bg: "#f0f9ff", text: "#0369a1", border: "#bae6fd", label: "Accepted" },
-  closed:     { bg: "#f0fdf4", text: "#15803d", border: "#bbf7d0", label: "Closed" },
+  open:       { bg: "rgba(239,68,68,0.12)", text: "#fda4af", border: "rgba(244,63,94,0.38)", label: "Open" },
+  mitigating: { bg: "rgba(234,179,8,0.12)", text: "#fdba74", border: "rgba(234,179,8,0.38)", label: "Mitigating" },
+  accepted:   { bg: "rgba(14,165,233,0.12)", text: "#7dd3fc", border: "rgba(14,165,233,0.38)", label: "Accepted" },
+  closed:     { bg: "rgba(34,197,94,0.12)", text: "#86efac", border: "rgba(34,197,94,0.38)", label: "Closed" },
 };
 const TREATMENT: Record<TreatmentType, string> = { mitigate: "Mitigate", accept: "Accept", transfer: "Transfer", avoid: "Avoid" };
 const CATEGORY: Record<RiskCategory, string> = {
@@ -99,7 +99,7 @@ function HeatMap({ risks, selected, onPick }: { risks: RiskItem[]; selected: [nu
                 <button key={`${l}-${i}`} disabled={n === 0} onClick={() => onPick(l, i)} aria-pressed={on}
                   aria-label={`Likelihood ${l}, impact ${i}: ${n} active risk${n === 1 ? "" : "s"}`}
                   className={`flex aspect-square items-center justify-center rounded-lg text-[11px] font-black transition-all ${n ? "hover:scale-105" : "cursor-default"} ${on ? "ring-2 ring-indigo-500 ring-offset-1" : ""}`}
-                  style={{ background: n ? c.bg : "#f1f5f9", color: n ? c.text : "#94a3b8" }}>
+                  style={{ background: n ? c.bg : "rgba(59,130,246,0.12)", color: n ? c.text : "#94a3b8" }}>
                   {n || ""}
                 </button>
               );
