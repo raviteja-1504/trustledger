@@ -113,7 +113,7 @@ describe("shared site chrome", () => {
 
 describe("the motion stylesheet", () => {
   const used = new Set<string>();
-  for (const f of ["src/app/LandingClient.tsx", "src/components/marketing/Site.tsx"]) {
+  for (const f of ["src/app/LandingClient.tsx", "src/components/marketing/Site.tsx", "src/components/marketing/ScanSimulator.tsx"]) {
     for (const m of fs.readFileSync(path.join(ROOT, f), "utf8").matchAll(/\bmk-[a-z0-9-]+/g)) used.add(m[0]);
   }
   it("defines every mk- class the components use", () => {

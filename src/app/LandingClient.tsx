@@ -8,6 +8,7 @@ import { planLimits } from "@/lib/limits";
 import { LANGUAGE_ENGINES, type LanguageEngine } from "@/lib/publicCoverage";
 import { SiteNav, SiteFooter } from "@/components/marketing/Site";
 import { EarlyAccessBanner } from "@/components/marketing/EarlyAccessBanner";
+import ScanSimulator from "@/components/marketing/ScanSimulator";
 import { IAC_FORMATS } from "@/lib/siteContent";
 import { spotlightLeave, spotlightMove } from "@/components/motion/spotlight";
 
@@ -894,6 +895,8 @@ export default function LandingClient({ evidence }: { evidence: LandingEvidence 
       <HeroSection evidence={evidence} />
       <Divider />
       <FoundingUsersSection />
+      <Divider />
+      <ScanSimulator />
       <Divider />
       <PillarsSection />
       <Divider />

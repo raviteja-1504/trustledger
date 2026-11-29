@@ -675,3 +675,30 @@ details[open] > .mk-answer { animation: mk-answer 0.4s cubic-bezier(0.16, 1, 0.3
   .mk-marquee-dup { display: none; }
   .mk-card:hover { transform: none; }
 }
+
+/* ── Live scan simulator (home page) ───────────────────────────────────────────────────────────────────────────────── */
+@keyframes mk-drop { from { opacity: 0; transform: translateY(-16px) scale(0.96); } }
+.mk-drop { animation: mk-drop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+
+@keyframes mk-step { from { opacity: 0; transform: translateX(-14px); } }
+.mk-step { animation: mk-step 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+
+/* A line of code lights up as the trace reaches it, then settles to a quiet tint. */
+@keyframes mk-line-flash { 0% { background-color: rgba(34, 211, 238, 0.5); } 100% { background-color: rgba(34, 211, 238, 0.13); } }
+@keyframes mk-line-flash-sink { 0% { background-color: rgba(251, 113, 133, 0.55); } 100% { background-color: rgba(251, 113, 133, 0.16); } }
+.mk-line-active { animation: mk-line-flash 1s ease-out both; }
+.mk-line-active-sink { animation: mk-line-flash-sink 1s ease-out both; }
+
+/* The verdict lands like a stamp. */
+@keyframes mk-stamp { 0% { transform: scale(2.4) rotate(-9deg); opacity: 0; } 60% { transform: scale(0.93) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.mk-stamp { animation: mk-stamp 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+
+/* The trace's connecting line draws itself from the top down. */
+@keyframes mk-draw-down { from { transform: scaleY(0); } }
+.mk-trace-line { transform-origin: top center; animation: mk-draw-down 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-drop, .mk-step, .mk-line-active, .mk-line-active-sink, .mk-stamp, .mk-trace-line { animation: none !important; }
+  .mk-line-active { background-color: rgba(34, 211, 238, 0.13); }
+  .mk-line-active-sink { background-color: rgba(251, 113, 133, 0.16); }
+}
