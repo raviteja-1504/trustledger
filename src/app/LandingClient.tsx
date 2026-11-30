@@ -356,8 +356,15 @@ function HeroSection({ evidence }: { evidence: LandingEvidence }) {
         <Reveal className="min-w-0 space-y-6 lg:text-left">
           <Eyebrow><span className="w-1.5 h-1.5 rounded-full" style={{ background: CYAN, boxShadow: `0 0 8px ${CYAN}` }} />One platform for application security, code provenance and AI governance</Eyebrow>
           <h1 className="text-[2.6rem] min-[400px]:text-5xl sm:text-6xl lg:text-[3.25rem] xl:text-[3.85rem] font-black text-white tracking-tight leading-[1.05]" style={{ textShadow: "0 4px 40px rgba(0,0,0,0.7)" }}>
-            <Words text="Secure Every Pull Request." /><br />
-            <span className="mk-sheen mk-rise mk-underline" style={{ display: "inline-block", "--i": 4, backgroundImage: `linear-gradient(90deg, ${CYAN}, #a78bfa, #67e8f9, ${CYAN})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" } as React.CSSProperties}>Establish Trust in Every Release.</span>
+            <span className="flex items-baseline gap-4">
+              <span aria-hidden="true" className="hidden sm:block shrink-0 font-mono text-xs font-bold tracking-[0.2em] text-cyan-300/70">01</span>
+              <span className="block"><Words text="Secure Every Pull Request." /></span>
+            </span>
+            <span className="mt-5 flex items-center gap-4 rounded-2xl border px-5 py-4 sm:px-6"
+              style={{ borderColor: "rgba(103,232,249,0.28)", background: "linear-gradient(95deg, rgba(34,211,238,0.12), rgba(167,139,250,0.07) 60%, transparent)", boxShadow: "inset 3px 0 0 #22d3ee, 0 0 40px rgba(34,211,238,0.08)" }}>
+              <span aria-hidden="true" className="hidden sm:block shrink-0 font-mono text-xs font-bold tracking-[0.2em] text-cyan-300/70">02</span>
+              <span className="mk-sheen mk-rise mk-underline text-[0.62em] font-extrabold leading-tight" style={{ display: "inline-block", "--i": 4, backgroundImage: `linear-gradient(90deg, ${CYAN}, #a78bfa, #67e8f9, ${CYAN})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" } as React.CSSProperties}>Establish Trust in Every Release.</span>
+            </span>
           </h1>
           <p className="text-lg sm:text-xl text-white/65 max-w-xl mx-auto lg:mx-0 leading-relaxed">
             Discover vulnerabilities, trace real attack paths across files, detect exposed secrets and govern AI-generated code.
@@ -783,63 +790,63 @@ function GroupPreview({ group, color }: { group: string; color: string }) {
 
 /** The dashboard as a window: the real sidebar (every group and page) on the left, and what the chosen page is for, with a sketch of it, on the right. */
 function DashboardSection() {
-  const [sel, setSel] = useState({ g: 0, p: 0 });
-  const group = DASH_GROUPS[sel.g];
-  const page = group.pages[sel.p];
+  // one open page per group: the six cards are all visible at once, each with its own sketch and a chip per sidebar page
+  const [open, setOpen] = useState<number[]>(() => DASH_GROUPS.map(() => 0));
   return (
     <section id="dashboard" className="py-24 px-5" style={{ background: `radial-gradient(ellipse 70% 45% at 50% 0%, ${CYAN}0d, transparent 65%), ${SURFACE}` }}>
       <div className="max-w-6xl mx-auto">
         <Reveal className="text-center mb-12">
           <Eyebrow>Inside the dashboard</Eyebrow>
           <h2 className="text-4xl font-black text-white mt-4 tracking-tight">Every page, in one line</h2>
-          <p className="text-white/60 mt-3 max-w-xl mx-auto text-lg">What you will find in the sidebar once you connect a repository. Pick a page to see what it is for.</p>
+          <p className="text-white/60 mt-3 max-w-xl mx-auto text-lg">What you will find in the sidebar once you connect a repository. Tap a page in any card to see what it is for.</p>
         </Reveal>
 
-        <Reveal delay={100}>
-          <div className="grid lg:grid-cols-[17.5rem_1fr] rounded-3xl border overflow-hidden" style={{ borderColor: "rgba(255,255,255,0.13)", background: "linear-gradient(180deg, rgba(10,15,28,0.94), rgba(6,10,18,0.97))", boxShadow: "0 40px 100px rgba(0,0,0,0.5)" }}>
-            <nav aria-label="Dashboard pages" className="max-h-[26rem] lg:max-h-[34rem] overflow-auto p-3 sm:p-4 border-b lg:border-b-0 lg:border-r" style={{ borderColor: "rgba(255,255,255,0.09)", background: "rgba(255,255,255,0.025)" }}>
-              {DASH_GROUPS.map((g, gi) => (
-                <div key={g.name} className="mb-3 last:mb-0">
-                  <p className="flex items-center gap-2 px-2 pb-1.5 text-[10.5px] font-bold uppercase tracking-widest font-mono" style={{ color: g.color }}>
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: g.color, boxShadow: `0 0 8px ${g.color}` }} />{g.name}
-                  </p>
-                  <ul className="space-y-0.5">
+        <nav aria-label="Dashboard pages" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {DASH_GROUPS.map((g, gi) => {
+            const page = g.pages[open[gi]];
+            return (
+              <Reveal key={g.name} delay={gi * 60} className="h-full">
+                <div onPointerMove={spotlightMove} onPointerLeave={spotlightLeave}
+                  className="mk-spot h-full flex flex-col rounded-2xl border p-5"
+                  style={{ borderColor: `${g.color}33`, background: `radial-gradient(ellipse 90% 60% at 0% 0%, ${g.color}18, transparent 70%), rgba(10,15,28,0.9)`, boxShadow: `inset 0 2px 0 ${g.color}88, 0 24px 60px rgba(0,0,0,0.35)` }}>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full" style={{ background: g.color, boxShadow: `0 0 10px ${g.color}` }} />
+                    <p className="text-[11px] font-bold uppercase tracking-widest font-mono" style={{ color: g.color }}>{g.name}</p>
+                    <span className="ml-auto text-[10.5px] font-mono text-white/40">{g.pages.length} {g.pages.length === 1 ? "page" : "pages"}</span>
+                  </div>
+
+                  <div className="mt-4 rounded-xl border p-4 min-h-[10.5rem] overflow-hidden" style={{ borderColor: "rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.025)" }}>
+                    <GroupPreview group={g.name} color={g.color} />
+                  </div>
+
+                  <ul className="mt-4 flex flex-wrap gap-1.5">
                     {g.pages.map((pg, pi) => {
-                      const on = sel.g === gi && sel.p === pi;
+                      const on = open[gi] === pi;
                       return (
                         <li key={pg.name}>
-                          <button type="button" aria-current={on ? "page" : undefined} onClick={() => setSel({ g: gi, p: pi })}
-                            className="w-full text-left px-3 py-2 rounded-lg text-[13.5px] font-medium transition-all hover:bg-white/[0.06] hover:translate-x-0.5"
-                            style={{ background: on ? `${g.color}1f` : undefined, color: on ? "#fff" : "rgba(255,255,255,0.62)", boxShadow: on ? `inset 2px 0 0 ${g.color}` : undefined }}>
+                          <button type="button" aria-current={on ? "page" : undefined}
+                            onClick={() => setOpen(o => o.map((v, i) => (i === gi ? pi : v)))}
+                            className="px-3 py-1.5 rounded-full text-[12.5px] font-semibold border transition-all hover:-translate-y-0.5"
+                            style={{ borderColor: on ? `${g.color}88` : "rgba(255,255,255,0.12)", background: on ? `${g.color}26` : "rgba(255,255,255,0.03)", color: on ? "#fff" : "rgba(255,255,255,0.65)", boxShadow: on ? `0 0 16px ${g.color}33` : undefined }}>
                             {pg.name}
                           </button>
                         </li>
                       );
                     })}
                   </ul>
-                </div>
-              ))}
-            </nav>
 
-            <div className="min-w-0 p-5 sm:p-8" aria-live="polite">
-              <div className="flex items-center gap-2 mb-6">
-                <span className="flex gap-1.5"><i className="w-2.5 h-2.5 rounded-full" style={{ background: `${ROSE}80` }} /><i className="w-2.5 h-2.5 rounded-full" style={{ background: `${AMBER}80` }} /><i className="w-2.5 h-2.5 rounded-full" style={{ background: `${EMERALD}80` }} /></span>
-                <span className="text-[11.5px] font-mono text-white/45 truncate">trustledger / {group.name.toLowerCase()} / {page.name.toLowerCase()}</span>
-                <span className="ml-auto text-[10.5px] font-mono text-white/35 shrink-0">illustrative preview</span>
-              </div>
-              <div key={`${sel.g}-${sel.p}`}>
-                <div className="mk-rise" style={{ ["--i" as string]: 0 } as React.CSSProperties}>
-                  <p className="text-[11px] font-bold uppercase tracking-widest font-mono mb-2" style={{ color: group.color }}>{group.name}</p>
-                  <h3 className="text-3xl font-black text-white tracking-tight">{page.name}</h3>
-                  <p className="text-white/70 leading-relaxed mt-3 max-w-2xl">{page.desc}</p>
+                  <div className="mt-4 pt-4 border-t flex-1" style={{ borderColor: "rgba(255,255,255,0.08)" }} aria-live="polite">
+                    <p key={page.name} className="mk-rise text-[14px] leading-relaxed text-white/75" style={{ ["--i" as string]: 0 } as React.CSSProperties}>
+                      <span className="font-bold text-white">{page.name}</span>
+                      <span className="text-white/35"> · </span>{page.desc}
+                    </p>
+                  </div>
                 </div>
-                <div className="mk-rise mt-8 rounded-2xl border p-5 sm:p-6" style={{ ["--i" as string]: 1, borderColor: `${group.color}33`, background: `linear-gradient(180deg, ${group.color}0d, rgba(255,255,255,0.02))` } as React.CSSProperties}>
-                  <GroupPreview group={group.name} color={group.color} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </Reveal>
+              </Reveal>
+            );
+          })}
+        </nav>
+        <p className="text-center text-[12px] font-mono text-white/35 mt-6">Illustrative previews: the shapes and numbers are examples, never a customer&apos;s data.</p>
       </div>
     </section>
   );

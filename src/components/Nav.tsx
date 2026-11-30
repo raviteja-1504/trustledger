@@ -147,11 +147,11 @@ function NotificationDropdown({ onClose, notifications, unread, markRead, markAl
       ref={ref}
       className="absolute right-0 top-full mt-2 w-[360px] rounded-2xl overflow-hidden z-50"
       style={{
-        background: "rgba(255,255,255,0.06)",
+        background: "#0d1429",
         backdropFilter: "blur(20px) saturate(180%)",
         WebkitBackdropFilter: "blur(20px) saturate(180%)",
         border: "1px solid rgba(255,255,255,0.1)",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)",
+        boxShadow: "0 16px 48px rgba(0,0,0,0.55), 0 2px 8px rgba(0,0,0,0.4)",
       }}
     >
       {/* Header */}
@@ -206,7 +206,7 @@ function NotificationDropdown({ onClose, notifications, unread, markRead, markAl
 
       {/* Footer */}
         <div className="px-4 py-2.5 border-t border-gray-100 flex items-center justify-between"
-          style={{ background: "rgba(255,255,255,0.05)" }}>
+          style={{ background: "rgba(255,255,255,0.04)" }}>
           <Link href="/notifications" className="text-[10px] text-indigo-500 hover:text-indigo-700 font-semibold transition-colors">
             View all →
           </Link>

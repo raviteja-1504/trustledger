@@ -471,7 +471,7 @@ export default function Sidebar() {
       }}
     >
       {/* Logo + collapse toggle */}
-      <div className="h-14 flex items-center shrink-0 px-3 gap-2"
+      <div className={clsx("flex items-center shrink-0 gap-2", collapsed ? "flex-col justify-center py-2.5 px-1" : "h-14 px-3")}
         style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
         {collapsed
           ? <BrandMark size={34} />
@@ -479,7 +479,7 @@ export default function Sidebar() {
         <button
           onClick={toggle}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-colors hover:bg-white/[0.08] ml-auto"
+          className={clsx("shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-colors hover:bg-white/[0.08]", !collapsed && "ml-auto")}
           style={{ color:"rgba(255,255,255,0.6)" }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
             style={{ transform: collapsed ? "rotate(180deg)" : "none", transition:"transform 0.25s" }}>

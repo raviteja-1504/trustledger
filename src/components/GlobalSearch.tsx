@@ -175,7 +175,7 @@ export default function GlobalSearch() {
       onClick={() => setOpen(false)}>
 
       <div className="w-full max-w-xl rounded-2xl overflow-hidden shadow-2xl"
-        style={{ background: "rgba(255,255,255,0.045)", border: "1px solid rgba(59,130,246,0.14)", boxShadow: "0 24px 64px rgba(0,0,0,0.2)" }}
+        style={{ background: "#0d1429", border: "1px solid rgba(255,255,255,0.14)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }}
         onClick={e => e.stopPropagation()}>
 
         {/* Search input */}

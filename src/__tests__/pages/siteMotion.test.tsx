@@ -121,36 +121,38 @@ describe("home page: the same words and links, now moving", () => {
   });
 });
 
-describe("Inside the dashboard: the page explorer", () => {
+describe("Inside the dashboard: one card per sidebar group", () => {
   const nav = () => screen.getByRole("navigation", { name: "Dashboard pages" });
-  it("lists every group and every page of the dashboard, with the first page open", () => {
+  const card = (name: string) => within(nav()).getByText(name, { selector: "p" }).closest(".mk-spot") as HTMLElement;
+  it("shows all six groups at once and lists every page of the dashboard, the first of each open", () => {
     render(<LandingClient evidence={evidence} />);
     const pages = within(nav()).getAllByRole("button").map(b => b.textContent);
     expect(pages).toEqual(["Overview", "Analytics", "TrustScore™", "Threats", "Scan History", "Secrets", "Dependencies", "API Security", "Compliance", "SLA Dashboard", "Risk Register", "Audit Trail", "Reports", "Trace", "Rule Catalog", "Shadow AI"]);
-    expect(within(nav()).getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav()).getAllByRole("button").filter(b => b.getAttribute("aria-current") === "page")).toHaveLength(1);
+    for (const g of ["Overview", "Threats", "Code Risk", "Compliance", "Audit", "AI Intel"]) expect(card(g)).toBeInTheDocument();
+    expect(within(nav()).getAllByRole("button").filter(b => b.getAttribute("aria-current") === "page")).toHaveLength(6);
+    expect(card("Overview")).toHaveTextContent("Org health score, per-repo breakdown and what needs attention now.");
   });
-  it("choosing a page shows what it is for, with the page's own description", () => {
-    const { container } = render(<LandingClient evidence={evidence} />);
+  it("choosing a page changes only its own card, and shows that page's description", () => {
+    render(<LandingClient evidence={evidence} />);
     fireEvent.click(within(nav()).getByRole("button", { name: "Audit Trail" }));
     expect(within(nav()).getByRole("button", { name: "Audit Trail" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav()).getByRole("button", { name: "Overview" })).not.toHaveAttribute("aria-current");
-    const panel = container.querySelector("#dashboard [aria-live=polite]") as HTMLElement;
-    expect(within(panel).getByRole("heading", { name: "Audit Trail" })).toBeInTheDocument();
-    expect(panel).toHaveTextContent("An immutable record of every attestation, scan and override.");
-    expect(panel).toHaveTextContent("trustledger / audit / audit trail");
-    expect(panel).toHaveTextContent("illustrative preview");
+    expect(within(nav()).getByRole("button", { name: "Reports" })).not.toHaveAttribute("aria-current");
+    expect(card("Audit")).toHaveTextContent("An immutable record of every attestation, scan and override.");
+    expect(card("Overview")).toHaveTextContent("Org health score");   // the other cards are untouched
+    expect(within(nav()).getAllByRole("button").filter(b => b.getAttribute("aria-current") === "page")).toHaveLength(6);
   });
-  it("every page can be opened, and each group draws its own sketch", () => {
+  it("every page can be opened and describes itself; the previews are marked as examples", () => {
     const { container } = render(<LandingClient evidence={evidence} />);
-    const seen = new Set<string>();
     for (const b of within(nav()).getAllByRole("button")) {
       fireEvent.click(b);
-      const panel = container.querySelector("#dashboard [aria-live=polite]") as HTMLElement;
-      expect(within(panel).getByRole("heading", { level: 3 })).toHaveTextContent(b.textContent!);
-      seen.add(panel.querySelector("div.mk-rise:nth-of-type(2), div.mk-rise + div.mk-rise")?.innerHTML.slice(0, 60) ?? "");
+      expect(b.closest(".mk-spot")!.querySelector("[aria-live=polite]")).toHaveTextContent(b.textContent!);
     }
-    expect(seen.size).toBeGreaterThan(4);   // the six groups look different from one another
+    expect(container.querySelector("#dashboard")).toHaveTextContent("Illustrative previews");
+  });
+  it("each group draws its own sketch", () => {
+    render(<LandingClient evidence={evidence} />);
+    const sketches = new Set(["Overview", "Threats", "Code Risk", "Compliance", "Audit", "AI Intel"].map(g => card(g).querySelectorAll("svg, li").length + ":" + (card(g).textContent ?? "").length));
+    expect(sketches.size).toBeGreaterThan(4);
   });
 });
 
