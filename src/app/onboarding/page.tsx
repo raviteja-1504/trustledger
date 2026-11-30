@@ -713,7 +713,7 @@ export default function OnboardingPage() {
                     width:        i === stepIdx || done.includes(s.key) ? 28 : 8,
                     height:       8,
                     borderRadius: 4,
-                    background:   done.includes(s.key) ? "#10b981" : i === stepIdx ? "#6366f1" : "#e2e8f0",
+                    background:   done.includes(s.key) ? "#10b981" : i === stepIdx ? "#6366f1" : "rgba(255,255,255,0.14)",
                     transition:   "all 0.3s ease",
                   }}>
                   {done.includes(s.key) && (
@@ -723,7 +723,7 @@ export default function OnboardingPage() {
                   )}
                 </div>
                 {i < STEPS.length - 1 && (
-                  <div className="w-4 h-0.5 rounded-full" style={{ background: done.includes(s.key) ? "#10b981" : "#e2e8f0" }} />
+                  <div className="w-4 h-0.5 rounded-full" style={{ background: done.includes(s.key) ? "#10b981" : "rgba(255,255,255,0.14)" }} />
                 )}
               </div>
             ))}

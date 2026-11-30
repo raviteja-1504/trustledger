@@ -534,7 +534,7 @@ export default function IncidentsView() {
                     style={{ boxShadow:"0 1px 6px rgba(0,0,0,0.06)" }}>
                     <div className="flex">
                       <div className="w-1 shrink-0" style={{ background:sev.dot }} />
-                      <div className="flex-1 p-4" style={{ background:selected===inc.id?"rgba(59,130,246,0.14)":"white" }}>
+                      <div className="flex-1 p-4" style={{ background:selected===inc.id?"rgba(59,130,246,0.14)":"rgba(255,255,255,0.04)" }}>
                         <div className="flex items-center gap-1.5 mb-2 flex-wrap">
                           {inc.status === "active" && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />}
                           <span className="text-[9px] font-black font-mono text-gray-400">{inc.id}</span>

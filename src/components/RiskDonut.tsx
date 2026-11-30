@@ -18,10 +18,10 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: { name
   return (
     <div className="px-3 py-2 text-xs font-semibold"
       style={{
-        background: "rgba(255,255,255,0.95)",
-        border: "1px solid rgba(59,130,246,0.14)",
+        background: "#0d1429",
+        border: "1px solid rgba(255,255,255,0.14)",
         borderRadius: "12px",
-        boxShadow: "0 4px 16px rgba(0,0,0,0.10)",
+        boxShadow: "0 4px 16px rgba(0,0,0,0.5)",
         backdropFilter: "blur(8px)",
       }}>
       {payload[0].name}: <span className="font-black">{payload[0].value}</span> files

@@ -128,9 +128,11 @@ describe("text stays readable", () => {
 
 describe("no light colour is hard-coded inline in the signed-in app", () => {
   // A light background or border written as a literal cannot be remapped by a class rule, so it must not be written. (Documents marked data-paper are the exception.)
-  const prop = /(?:background|backgroundColor|borderColor|border|borderTop|borderBottom|borderLeft|borderRight)\s*:\s*["'`]([^"'`]*)["'`]/g;
+  // the whole expression after the property, so a ternary's second branch ("selected ? tint : "white"") is checked too
+  const prop = /\b(?:background|backgroundColor|borderColor|border|borderTop|borderBottom|borderLeft|borderRight|ringTrack|trackColor|bg)\s*[:=]\s*(.*?)(?=,\s*[A-Za-z]+\s*:|\}\}|\}\s*$|$)/g;
   const lum = (h: string) => { let x = h.slice(1); if (x.length === 3) x = x.split("").map(c => c + c).join(""); const [r, g, b] = [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
-  const isLight = (v: string) => (v.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|\bwhite\b/g) || []).some(t => /^white$/i.test(t) || lum(t) > 0.72);
+  const lightRgba = (v: string) => [...v.matchAll(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(0?\.\d+)\)/g)].some(m => Math.min(+m[1], +m[2], +m[3]) >= 190 && +m[4] >= 0.3);
+  const isLight = (v: string) => lightRgba(v) || (v.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|\bwhite\b/g) || []).some(t => /^white$/i.test(t) || lum(t) > 0.72);
   const ALLOWED = new Set(["src/app/reports/page.tsx"]);    // the paper preview and its parts
   it("finds none outside the allowed files (saturated brand gradients are not light)", () => {
     const offenders: string[] = [];

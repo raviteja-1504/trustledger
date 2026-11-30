@@ -57,7 +57,7 @@ function XIcon() {
 const LEVEL: Record<NotifLevel, { dot: string; bg: string; border: string; label: string }> = {
   critical: { dot: "#7c3aed", bg: "rgba(139,92,246,0.14)",  border: "rgba(167,139,250,0.3)", label: "CRITICAL" },
   high:     { dot: "#f97316", bg: "rgba(245,158,11,0.14)",  border: "rgba(251,146,60,0.3)",  label: "HIGH"     },
-  warning:  { dot: "#f59e0b", bg: "rgba(254,243,199,0.6)",  border: "rgba(252,211,77,0.3)",  label: "WARN"     },
+  warning:  { dot: "#f59e0b", bg: "rgba(245,158,11,0.14)",  border: "rgba(252,211,77,0.3)",  label: "WARN"     },
   info:     { dot: "#6366f1", bg: "rgba(59,130,246,0.14)",  border: "rgba(165,180,252,0.3)", label: "INFO"     },
   success:  { dot: "#10b981", bg: "rgba(34,197,94,0.14)",  border: "rgba(110,231,183,0.3)", label: "OK"       },
 };

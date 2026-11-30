@@ -175,7 +175,7 @@ function InlineCodeReview({ scanId, filePath, onResolve, onReopen, canAttest }: 
     <div className="border-t border-gray-100">
       {/* Reviewer header */}
       <div className="flex items-center justify-between px-5 py-3"
-        style={{ background:"linear-gradient(90deg,rgba(254,243,199,0.5),rgba(254,243,199,0.15))" }}>
+        style={{ background:"linear-gradient(90deg,rgba(245,158,11,0.16),rgba(245,158,11,0.05))" }}>
         <div className="flex items-center gap-2.5">
           <div className="w-2 h-2 rounded-full bg-amber-500" />
           <span className="text-xs font-bold text-amber-800">Under Review</span>

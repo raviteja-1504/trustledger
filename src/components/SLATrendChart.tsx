@@ -21,10 +21,10 @@ function CustomTooltip({ active, payload, label }: {
     <div
       className="px-4 py-3 text-sm"
       style={{
-        background: "rgba(255,255,255,0.95)",
-        border: "1px solid rgba(59,130,246,0.14)",
+        background: "#0d1429",
+        border: "1px solid rgba(255,255,255,0.14)",
         borderRadius: "16px",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.06)",
+        boxShadow: "0 8px 32px rgba(0,0,0,0.5), 0 2px 8px rgba(0,0,0,0.4)",
         backdropFilter: "blur(12px)",
       }}
     >

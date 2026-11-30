@@ -36,7 +36,7 @@ export default function SeedPage() {
 
         {/* Icon */}
         <div className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center"
-          style={{ background: done === "cleared" ? "#fef2f2" : "#f5f3ff" }}>
+          style={{ background: done === "cleared" ? "rgba(239,68,68,0.12)" : "rgba(139,92,246,0.12)" }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
             stroke={done === "cleared" ? "#be123c" : "#7c3aed"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             {done === "cleared"

@@ -16,7 +16,8 @@
   color: #e2e8f0;
   color-scheme: dark;
 }
-body:has(#main-content[data-canvas="dark"]) header.h-14 { background: rgba(6, 11, 24, 0.82) !important; border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; color: #e2e8f0; }
+body:has(#main-content[data-canvas="dark"]) { background-color: #060b18; }   /* anything not covered by the canvas (behind the top bar, overscroll) is dark, never the page white */
+body:has(#main-content[data-canvas="dark"]) header.h-14 { background: rgba(8, 13, 28, 0.96) !important; border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; color: #e2e8f0; }
 body:has(#main-content[data-canvas="dark"]) ::selection { background: rgba(34, 211, 238, 0.28); color: #fff; }
 /* Floating surfaces (menus, popovers, dropdowns, modals) were white cards. A translucent fill would let the page show through, so they are solid. */
 body:has(#main-content[data-canvas="dark"]) :is(.absolute, .fixed):is(.bg-white, .bg-gray-50, .bg-slate-50):not(.inset-0):not([data-paper]):not([data-paper] *):not([data-dark]):not([data-dark] *) { background-color: #0d1429 !important; border-color: rgba(255, 255, 255, 0.12) !important; }

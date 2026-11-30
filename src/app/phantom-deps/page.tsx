@@ -330,11 +330,11 @@ export default function PhantomDepsPage() {
           {[
             { label:"Packages Scanned", value: results.length, color:"#bfdbfe", bg:"rgba(59,130,246,0.12)",
               info:{ title:"Packages Scanned", description:"Total dependencies pulled from package.json files in AI-heavy PRs across your repos." } },
-            { label:"Phantom (Hallucinated)", value: phantomCount, color: phantomCount > 0 ? "#dc2626" : "#16a34a", bg: phantomCount > 0 ? "#fef2f2" : "#f0fdf4",
+            { label:"Phantom (Hallucinated)", value: phantomCount, color: phantomCount > 0 ? "#fca5a5" : "#86efac", bg: phantomCount > 0 ? "rgba(239,68,68,0.12)" : "rgba(34,197,94,0.12)",
               info:{ title:"Phantom Packages", description:"Dependencies not found on the public npm registry — likely AI-hallucinated and a slopsquatting risk. Remove immediately." } },
-            { label:"Private / Internal", value: privateCount, color:"#6366f1", bg:"rgba(59,130,246,0.12)",
+            { label:"Private / Internal", value: privateCount, color:"#a5b4fc", bg:"rgba(59,130,246,0.12)",
               info:{ title:"Private / Internal", description:"Packages that match your org's private scopes/prefixes. Not published publicly, so a 404 on npm is expected and not a phantom." } },
-            { label:"Critical (AI PRs)", value: criticalCount, color: criticalCount > 0 ? "#dc2626" : "#16a34a", bg: criticalCount > 0 ? "#fef2f2" : "#f0fdf4",
+            { label:"Critical (AI PRs)", value: criticalCount, color: criticalCount > 0 ? "#fca5a5" : "#86efac", bg: criticalCount > 0 ? "rgba(239,68,68,0.12)" : "rgba(34,197,94,0.12)",
               info:{ title:"Critical Risk", description:"Phantom packages that were introduced via an AI-authored PR — highest slopsquatting risk since attackers specifically target AI-hallucinated names." } },
           ].map(s => (
             <div key={s.label} className="rounded-2xl p-4 border border-gray-200" style={{ background:s.bg }}>

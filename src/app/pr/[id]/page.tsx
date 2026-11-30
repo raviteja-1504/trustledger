@@ -1078,7 +1078,7 @@ function PolicyGate({ result, policy }: { result: PolicyResult; policy: OrgPolic
       {/* Violations */}
       {result.violations.length > 0 && (
         <div className="border-t border-current/10 px-5 py-3 space-y-2"
-          style={{ borderColor: result.gated ? "#fecaca" : "#fde68a" }}>
+          style={{ borderColor: result.gated ? "rgba(239,68,68,0.35)" : "rgba(245,158,11,0.35)" }}>
           {result.violations.map((v, i) => {
             const name = v.file.split("/").pop();
             if (!v.title) {

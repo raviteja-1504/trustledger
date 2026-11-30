@@ -123,7 +123,7 @@ export function ApiAccessTab() {
           <p className="text-xs font-bold text-amber-800">Copy this key now. It will not be shown again.</p>
           <div className="flex items-center gap-2 bg-white border border-amber-200 rounded-xl px-4 py-3">
             <code className="font-mono text-xs text-gray-800 flex-1 break-all select-all">{generated}</code>
-            <button type="button" onClick={copyKey} className="shrink-0 px-3 py-1.5 text-xs font-bold rounded-lg" style={{ background: copied ? "#d1fae5" : "#f1f5f9", color: copied ? "#065f46" : "#374151" }}>
+            <button type="button" onClick={copyKey} className="shrink-0 px-3 py-1.5 text-xs font-bold rounded-lg" style={{ background: copied ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.08)", color: copied ? "#065f46" : "#374151" }}>
               {copied ? "Copied!" : "Copy"}
             </button>
           </div>
