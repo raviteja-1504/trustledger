@@ -40,11 +40,33 @@ export interface DemoScanResponse {
 export type DemoScanError = { error: string; status: number };
 
 /** Prepares the language engines the files need (the JS/TS and Java parsers need no warm-up). */
-async function warmFor(paths: string[]): Promise<void> {
+export async function warmFor(paths: string[]): Promise<void> {
   const jobs: Promise<void>[] = [];
   if (paths.some(p => p.endsWith(".py"))) jobs.push(warmPythonTaintEngine());
   if (paths.some(p => p.endsWith(".go"))) jobs.push(warmGoTaintEngine());
   await Promise.all(jobs);
+}
+
+/** The per-file results of a scan as the demo and the public repo scan report them: security findings only, with their traces. */
+export function toFileResults(out: ReturnType<typeof runScan>): DemoFileResult[] {
+  return out.files.map(f => ({
+    path: f.file_path,
+    language: f.language,
+    risk: f.risk_score,
+    aiPercentage: f.ai_percentage,
+    aiModel: f.attribution?.model ?? "unknown",
+    aiConfidence: f.attribution?.confidence ?? 0,
+    contentHash: f.content_hash,
+    lineCount: f.line_count,
+    blocksMerge: blocksMerge(f.risk_score, DEFAULT_GATE),
+    findings: f.indicators
+      .filter(i => !NON_SECURITY_RE.test(i.id) && (i.severity === "critical" || i.severity === "high" || i.severity === "medium"))
+      .map(i => ({
+        id: i.id, label: i.label, severity: i.severity, line: i.line ?? null, cwe: i.cwe ?? null, detail: i.detail ?? "",
+        sourceExpr: i.sourceExpr ?? null, sinkExpr: i.sinkExpr ?? null,
+        trace: (i.trace ?? []).map(s => ({ file: s.file, line: s.line, kind: s.kind, label: s.label, snippet: s.snippet })),
+      })),
+  }));
 }
 
 export async function scanDemo(input: DemoScanRequest): Promise<DemoScanResponse | DemoScanError> {
@@ -65,24 +87,7 @@ export async function scanDemo(input: DemoScanRequest): Promise<DemoScanResponse
   const out = runScan({ repo: "demo/sandbox", pr_number: 1, commit_sha: "demo", branch: "demo", files });
   const durationMs = Date.now() - started;
 
-  const results: DemoFileResult[] = out.files.map(f => ({
-    path: f.file_path,
-    language: f.language,
-    risk: f.risk_score,
-    aiPercentage: f.ai_percentage,
-    aiModel: f.attribution?.model ?? "unknown",
-    aiConfidence: f.attribution?.confidence ?? 0,
-    contentHash: f.content_hash,
-    lineCount: f.line_count,
-    blocksMerge: blocksMerge(f.risk_score, DEFAULT_GATE),
-    findings: f.indicators
-      .filter(i => !NON_SECURITY_RE.test(i.id) && (i.severity === "critical" || i.severity === "high" || i.severity === "medium"))
-      .map(i => ({
-        id: i.id, label: i.label, severity: i.severity, line: i.line ?? null, cwe: i.cwe ?? null, detail: i.detail ?? "",
-        sourceExpr: i.sourceExpr ?? null, sinkExpr: i.sinkExpr ?? null,
-        trace: (i.trace ?? []).map(s => ({ file: s.file, line: s.line, kind: s.kind, label: s.label, snippet: s.snippet })),
-      })),
-  }));
+  const results = toFileResults(out);
   return {
     sampleId: sample.id, variant: input.variant, scannedAt: new Date().toISOString(), durationMs,
     overallRisk: out.overall_risk, mergeBlocked: results.some(r => r.blocksMerge), files: results,

@@ -26,7 +26,7 @@ const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 
 // ── which files are the signed-in app ───────────────────────────────────────────────────────────────────────────────
 // Public pages that are already dark by their own design are left out; the light ones (see DARK_PUBLIC in AppShell) are included, so their classes are remapped.
-const PUBLIC_DIRS = ["login", "demo", "benchmarks", "trust", "roadmap", "blog", "docs", "verify", "contact"];
+const PUBLIC_DIRS = ["login", "demo", "scan", "benchmarks", "trust", "roadmap", "blog", "docs", "verify", "contact"];
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);

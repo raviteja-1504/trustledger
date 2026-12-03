@@ -21,6 +21,7 @@ export const BORDER = "rgba(255,255,255,0.09)";
 export const SITE_LINKS = [
   { label: "Product", href: "/" },
   { label: "Live demo", href: "/demo" },
+  { label: "Scan a repo", href: "/scan" },
   { label: "Benchmarks", href: "/benchmarks" },
   { label: "Docs", href: "/docs" },
   { label: "Trust Center", href: "/trust" },
