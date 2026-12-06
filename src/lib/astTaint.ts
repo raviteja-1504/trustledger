@@ -918,6 +918,10 @@ function matchSink(call: ts.CallExpression, importMap: Map<string, string>): Sin
     return { id: "command-injection", sinkExpr: text, args: commandArgs(call, tail) };
   }
   if (text === "res.send" || text === "res.write" || text === "res.end") {
+    // send({ data: id }) / send([a, b]): an object or array literal is serialised as JSON (application/json), which a
+    // browser does not run as markup -- reflecting a value inside it is not cross-site scripting
+    const first0 = call.arguments[0] ? unwrapExpr(call.arguments[0]) : undefined;
+    if (text === "res.send" && first0 && (ts.isObjectLiteralExpression(first0) || ts.isArrayLiteralExpression(first0))) return null;
     return call.arguments[0] ? { id: "xss", sinkExpr: text, args: [call.arguments[0]] } : null;
   }
   if (text === "document.write" || text === "document.writeln") {

@@ -3625,6 +3625,8 @@ function checkBolaConstructorSinkCandidates(
     if (!uc) continue;
     const className = extractInstantiatedClassName(uc);
     if (!className) continue;
+    // `new IllegalArgumentException("Owner not found with id: " + ownerId)` builds an error message, it loads no record
+    if (/(?:Exception|Error|Throwable)$/.test(className)) continue;
     const argList = firstNode(uc, "argumentList");
     const args = argList ? allNodes(argList, "expression") : [];
     if (args.length === 0) continue;

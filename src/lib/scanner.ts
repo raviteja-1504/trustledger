@@ -1899,9 +1899,51 @@ function callOnlyLines(codeLines: string[], sf: ts.SourceFile | null): string[] 
   return spans.length ? blankSpans(codeLines.join("\n"), spans).split("\n") : codeLines;
 }
 
+// Python docstrings: a triple-quoted string that stands alone as the first statement of the module, a class or a
+// function. They document the code (Flask's Config docstring shows `DEBUG = True` / `SECRET_KEY = '...'` as a usage
+// example) and never run. A triple-quoted string that is assigned or passed (`query = """SELECT ..."""`) is data and
+// is kept.
+function pythonDocstringSpans(content: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  const lines = content.split("\n");
+  let offset = 0;
+  let prev = "";   // the previous non-blank, non-comment line
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const t = line.trim();
+    const opener = /^[rRuU]?("""|''')/.exec(t);
+    const first = prev === "" || /^\s*(?:async\s+def|def|class)\b[^\n]*:\s*$/.test(prev);
+    if (opener && first) {
+      const q = opener[1];
+      const startInLine = line.indexOf(q);
+      const afterOpen = line.slice(startInLine + 3);
+      const closeHere = afterOpen.indexOf(q);
+      let endLine = i, endCol: number;
+      if (closeHere >= 0) endCol = startInLine + 3 + closeHere + 3;
+      else {
+        let j = i + 1;
+        while (j < lines.length && !lines[j].includes(q)) j++;
+        if (j >= lines.length) { prev = line; offset += line.length + 1; continue; }
+        endLine = j; endCol = lines[j].indexOf(q) + 3;
+      }
+      let endOffset = offset; for (let k = i; k < endLine; k++) endOffset += lines[k].length + 1;
+      spans.push([offset + startInLine, endOffset + endCol]);
+      // the docstring is now the previous statement: the next string is not a docstring
+      prev = "docstring";
+      for (let k = i; k <= endLine; k++) offset += lines[k].length + 1;
+      i = endLine;
+      continue;
+    }
+    if (t !== "" && !t.startsWith("#")) prev = line;
+    offset += line.length + 1;
+  }
+  return spans;
+}
+
 function codeOnlyLines(content: string, lines: string[], filePath: string, sf: ts.SourceFile | null): string[] {
   let spans: Array<[number, number]> = [];
   if (sf) spans = blockCommentSpans(sf);
+  else if (/\.pyi?$/i.test(filePath)) spans = pythonDocstringSpans(content);
   else if (/\.html?$/i.test(filePath)) {
     for (const m of content.matchAll(HTML_DISPLAY_TEXT_RE)) {
       if (!m[0].startsWith("<!--") && /<script\b/i.test(m[0])) continue;
@@ -2749,6 +2791,15 @@ function isShellExecLine(line: string, importsChildProcess: boolean, cpAliasRE?:
     || (cpAliasRE != null && cpAliasRE.test(line));
 }
 
+// A build or task-runner script (Gruntfile.js, gulpfile.js, webpack.config.js ...) runs on a developer's or CI machine with
+// operator-supplied arguments and environment: no remote party chooses what it runs, so a dynamic command there is not
+// command injection. A file that also reads web-request input is still judged as before.
+const TASK_RUNNER_FILE_RE = /(?:^|\/)(?:gruntfile|gulpfile|jakefile|cakefile|\w+\.config)\.(?:js|cjs|mjs|ts|coffee)$/i;
+const WEB_REQUEST_INPUT_RE = /\b(?:req|request|ctx\.request|event)\s*\.\s*(?:query|body|params|headers|queryStringParameters)\b|\bexpress\s*\(|\bcreateServer\s*\(|(?:require\s*\(\s*|from\s+)["'](?:express|koa|fastify|restify|@hapi\/hapi|@nestjs\/common)["']/;
+function isTaskRunnerScript(filePath: string, content: string): boolean {
+  return TASK_RUNNER_FILE_RE.test(filePath.replace(/\\/g, "/")) && !WEB_REQUEST_INPUT_RE.test(content);
+}
+
 function findEvalExec(lines: string[], importsChildProcess = lines.some(l => /\bchild_process\b/.test(l)), rawLines?: string[]): ScanIndicator[] {
   // `os.system("clear")`, `execSync("npm run build")`, `eval("1 + 1")`: a command or code that is a constant is not an injection, whatever
   // the call is. (Found by DataFlowBench's negative cases: a sink fed only a literal was reported as critical remote code execution.)
@@ -3260,6 +3311,45 @@ function findNamedTaintCommandInjectionPython(lines: string[]): ScanIndicator[] 
 const PHP_CMD_SINK_RE = /\b(?:shell_exec|system|passthru|popen|proc_open)\s*\(|(?<!\.)\bexec\s*\(/i;
 const PHP_ESCAPESHELL_GUARD_RE = /\bescapeshell(?:arg|cmd)\s*\(/i;
 
+// The variables an enclosing PHP `if (...)` proves numeric on the way into the block that holds line `idx`:
+// `if (is_numeric($a) && is_numeric($b))`. Only conditions of ENCLOSING ifs count, and only when the condition has
+// no `||` (an alternative would let a non-numeric value in).
+function phpNumericGuardedVars(lines: string[], idx: number): Set<string> {
+  const guarded = new Set<string>();
+  let depth = 0;
+  for (let j = idx; j >= 0; j--) {
+    const text = lines[j];
+    for (let k = (j === idx ? -1 : text.length - 1); k >= 0; k--) {
+      const ch = text[k];
+      if (ch === "}") depth++;
+      else if (ch === "{") {
+        if (depth > 0) { depth--; continue; }
+        // an enclosing block opens here: read its header (this line up to the brace, plus up to 3 above for a wrapped condition)
+        const header = [...lines.slice(Math.max(0, j - 3), j), text.slice(0, k)].join(" ");
+        const m = /\bif\s*\(([^{}]*)\)\s*$/.exec(header);
+        if (m && !m[1].includes("||")) {
+          for (const g of m[1].matchAll(/\b(?:is_numeric|ctype_digit|is_int|is_integer|is_float)\s*\(\s*\$(\w+)/g)) guarded.add(g[1]);
+        }
+      }
+    }
+  }
+  return guarded;
+}
+
+// `$v = $a[0] . '.' . $a[1];` -- the nearest earlier assignment of $v is built only from guarded variables and literals.
+function phpRebuiltFrom(lines: string[], idx: number, v: string, guarded: Set<string>): boolean {
+  const re = new RegExp("^\\s*\\$" + v + "\\s*(\\.?)=\\s*(.*);\\s*$");
+  for (let j = idx - 1; j >= Math.max(0, idx - 15); j--) {
+    const m = re.exec(lines[j]);
+    if (!m) continue;
+    if (m[1]) return false;
+    const rhs = m[2].replace(/'[^']*'|"[^"]*"/g, "");
+    const vars = [...rhs.matchAll(/\$(\w+)/g)].map(x => x[1]);
+    return vars.length > 0 && vars.every(x => guarded.has(x));
+  }
+  return false;
+}
+
 function findNamedTaintCommandInjectionPHP(lines: string[]): ScanIndicator[] {
   const tainted = extractTaintedVars(lines);
   if (tainted.size === 0) return [];
@@ -3272,6 +3362,12 @@ function findNamedTaintCommandInjectionPHP(lines: string[]): ScanIndicator[] {
     if (CMD_INJECTION_RE.some(r => r.test(line))) continue; // already caught inline
     const hit = [...line.matchAll(/\$(\w+)/g)].find(m => tainted.has(m[1]));
     if (!hit) continue;
+    // every tainted variable in the call is one an enclosing is_numeric() guard checked, or was rebuilt from such values
+    const guarded = phpNumericGuardedVars(lines, i);
+    if (guarded.size > 0) {
+      const call = line.slice(line.search(PHP_CMD_SINK_RE));
+      if ([...call.matchAll(/\$(\w+)/g)].every(m => !tainted.has(m[1]) || guarded.has(m[1]) || phpRebuiltFrom(lines, i, m[1], guarded))) continue;
+    }
     found.push({ id:"command-injection", label:"Command Injection", severity:"critical", line:i+1,
       detail:`Tainted variable '$${hit[1]}' flows into a shell command — use escapeshellarg()/escapeshellcmd() or an argument array` });
   }
@@ -8211,7 +8307,8 @@ export function analyzeFile(
     ...(lang === "ruby" ? findRubyTaintFindings(codeLines) : []),
     // calls only: in JS/TS, "eval()" inside a string (a description, a title, a sample shown in the UI) is text
     // (the import is looked for in the real source: the lines passed on have their string literals blanked, `"child_process"` included)
-    ...findEvalExec(callOnlyLines(codeLines, tsSourceFile), /\bchild_process\b/.test(content), codeLines),
+    ...findEvalExec(callOnlyLines(codeLines, tsSourceFile), /\bchild_process\b/.test(content), codeLines)
+      .filter(f => !(f.id === "command-injection" && isTaskRunnerScript(file_path, content))),
     ...findJwtBypass(codeLines),
     ...(lang === "typescript" || lang === "javascript" || lang === "java" || lang === "kotlin" || lang === "golang" ? findJwtDecodeWithoutVerify(codeLines) : []),
     ...findTlsVerificationDisabled(codeLines),
