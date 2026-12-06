@@ -25,3 +25,15 @@ describe("command injection in task-runner scripts", () => {
     expect(flagged("webpack.config.js", `${TASK}\nvar app = require("express")();`)).toBe(true);
   });
 });
+
+describe("regex-looking globs in tool config files", () => {
+  const CFG = `export default { test: { include: ['src/**/(*.)+(spec|test).+(ts|tsx|js)'] } }\n`;
+  const has = (path: string, content: string) =>
+    (runScan({ repo: "a/b", pr_number: 1, commit_sha: "x", files: [{ path, content }] }).files[0].risk_indicators ?? []).includes("redos");
+  it("are not ReDoS in a *.config.* file", () => {
+    expect(has("vitest.config.ts", CFG)).toBe(false);
+  });
+  it("are still reported in application code", () => {
+    expect(has("src/search.ts", CFG)).toBe(true);
+  });
+});

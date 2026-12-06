@@ -4705,6 +4705,9 @@ const PHP_SESSION_GUARD_RE = /\b(?:isset|empty|array_key_exists)\s*\(\s*\$_SESSI
 
 function findPHPMissingSessionGuard(lines: string[]): ScanIndicator[] {
   const found: ScanIndicator[] = [];
+  // A script that answers a web request reads $_GET/$_POST/...; a library class (an HTTP client's cookie jar, a mock
+  // handler) that writes a file has no session to check, so there is nothing to guard.
+  if (!lines.some(l => /\$_(?:GET|POST|REQUEST|FILES|COOKIE|SESSION)\b/.test(l))) return found;
   for (let i = 0; i < lines.length; i++) {
     if (isNonExecutableLine(lines[i])) continue;
     if (!PHP_SENSITIVE_ACTION_RE.test(lines[i])) continue;
@@ -8358,7 +8361,7 @@ export function analyzeFile(
     ...(lang === "php" ? [...findWeakCryptoPHP(codeLines), ...findInsecureRandomnessPHP(codeLines)] : []),
     ...(lang === "java" ? [...findInsecureRandomnessJava(codeLines), ...findCookieFlagsJava(codeLines)] : []),
     ...(lang === "ruby" ? [...findWeakCryptoRuby(codeLines), ...findInsecureRandomnessRuby(codeLines)] : []),
-    ...findReDoS(codeLines),
+    ...(isTaskRunnerScript(file_path, content) ? [] : findReDoS(codeLines)),
     ...findOpenRedirect(codeLines),
     ...findNamedTaintOpenRedirectJS(codeLines),
     ...findNamedTaintOpenRedirectGo(codeLines),
