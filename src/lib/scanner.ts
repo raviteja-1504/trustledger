@@ -587,7 +587,7 @@ function looksLikeRealSecret(value: string): boolean {
 // suites routinely hardcode fake credentials for mocking. Branded/structural
 // patterns (Stripe keys, AWS keys, private keys, DB URLs) still fire since a
 // real leaked key checked into a test file is still a real exposed credential.
-const TEST_FILE_RE = /(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?|mocks?|specs?)\/|\.(?:test|spec)\.[jt]sx?$|(?:^|\/)test_\w+\.py$|_test\.(?:py|go|rb)$|_spec\.rb$|Tests?\.(?:php|java|kt|cs)$|Spec\.kt$/i;
+const TEST_FILE_RE = /(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?|mocks?|specs?|testFixtures|(?:jvm|common|android|androidUnit|androidInstrumented|ios|native|js|wasm|desktop|integration|functional)Tests?)\/|\.(?:test|spec)\.[jt]sx?$|(?:^|\/)test_\w+\.py$|_test\.(?:py|go|rb)$|_spec\.rb$|Tests?\.(?:php|java|kt|cs)$|Spec\.kt$/i;
 
 // Well-known placeholder/example credentials used throughout official docs,
 // SDKs, and tutorials (e.g. AWS's canonical "EXAMPLE" key pair). These are
@@ -1278,6 +1278,9 @@ const INSECURE_RANDOM_RE = [
   /\b(?:token|secret|key|password|salt|nonce|csrf|session|otp)\w*["']?\s*:\s*.*Math\.random\(\)/i,
   // Java/Kotlin/C# — java.util.Random / System.Random are not CSPRNGs
   /(?:token|secret|key|password|salt|nonce|csrf|iv)\w*\s*=.*\bnew\s+Random\s*\(\s*\)/i,
+  // Java: a PIN / one-time code / session value from java.util.Random (predictable), also fully-qualified, and a secret picked by index
+  /(?:pin(?:code)?|otp|passcode|session(?:id|key)?)\w*\s*=.*\bnew\s+(?:java\.util\.)?Random\s*\(\s*\)/i,
+  /\b\w*(?:secret|token|key|password)s?\w*\s*\[\s*new\s+(?:java\.util\.)?Random\s*\(\s*\)/i,
   // Python
   /(?:token|secret|key|password|salt|nonce|csrf|iv)\w*\s*=.*\brandom\.random\s*\(\s*\)/i,
   // Go — math/rand instead of crypto/rand. Matches real rand.<Func>() usage,
@@ -1502,7 +1505,7 @@ const AUTH_DISABLED_RE = [
 const CRED_WORD = String.raw`(?:password|passwd|pwd|passcode|api_?key|apikey|secret|auth_?token|access_?token)`;
 const HARDCODED_CRED_CHECK_RE = [
   // request.form['password'] == 'admin123' / params[:password] == 'x' / r.FormValue("password") == "x" / password === "x"
-  new RegExp(`${CRED_WORD}\\b['"\\])\\s]*(?:===?|!==?)\\s*(["'])(?!(?:password|passwd|secret|token|apikey|api_key|true|false|null|undefined|none)\\1)(?![^"'\\s]*(?:dev|default|chang|example|placeholder|sample|test|todo|your|xxx)[^"'\\s]*\\1)[^"'\\s]{4,}\\1`, "i"),
+  new RegExp(`${CRED_WORD}\\b['"\\])\\s]*(?:===?|!==?)\\s*(["'])(?!(?:password|passwd|secret|token|apikey|api_key|true|false|null|undefined|none|string|number|boolean|object|function|symbol|bigint)\\1)(?![^"'\\s]*(?:dev|default|chang|example|placeholder|sample|test|todo|your|xxx)[^"'\\s]*\\1)[^"'\\s]{4,}\\1`, "i"),
   // password.equals("x") / getParameter("password").equals("x") / "x".equals(password)
   new RegExp(`${CRED_WORD}\\b[^\\n]{0,40}?\\)\\s*\\.\\s*equals(?:IgnoreCase)?\\s*\\(\\s*"[^"\\s]{4,}"\\s*\\)`, "i"),
   new RegExp(`"[^"\\s]{4,}"\\s*\\.\\s*equals(?:IgnoreCase)?\\s*\\([^\\n)]{0,40}${CRED_WORD}`, "i"),
@@ -1676,7 +1679,7 @@ const TOCTOU_SINK_RE   = /\bfs\.(?:readFile|writeFile|unlink|rename|rmdir|open|c
 // XSS patterns
 const XSS_RE = [
   // not a CONSTANT string (`el.innerHTML = ''` clears it; `= '<app-root></app-root>'` is fixed markup): no input can reach it
-  /\.innerHTML\s*[+=]\s*(?!\s*["']<(?:div|span|p|strong|em|br)\b)(?!\s*(?:"[^"$+\\]*"|'[^'$+\\]*'|`[^`$\\]*`)\s*[;,)}]?\s*(?:\/\/.*|\/\*.*)?$)/,
+  /\.innerHTML\s*[+=]\s*(?!\s*["']<(?:div|span|p|strong|em|br)\b)(?!\s*(?:"[^"$\\]*"|'[^'$\\]*'|`[^`$\\]*`)\s*[;,)}]?\s*(?:\/\/.*|\/\*.*)?$)/,
   /\.innerHTML\s*=\s*`[^`]*\$\{/,
   /document\.write\s*\(\s*(?!["'])/,
   /document\.writeln\s*\(\s*(?!["'])/,
@@ -5279,6 +5282,67 @@ const AUTOESCAPE_OFF_RE = [
   /\bnoEscape\s*:\s*true\b/,
 ];
 
+// Jinja2 / Django / Nunjucks / Twig: `{{ value|safe }}` (Twig: `|raw`) switches escaping off for that one value, so any HTML or
+// script in it reaches the page. Only a variable counts: a literal, a `|tojson|safe` JSON blob, the csrf token and a few
+// framework helpers that produce markup on purpose are not.
+const TEMPLATE_FILE_RE = /\.(?:html?|jinja2?|j2|njk|twig)$/i;
+const TEMPLATE_SAFE_RE = /\{\{-?\s*([^{}|]+?)\s*((?:\|\s*[A-Za-z_]+(?:\([^)]*\))?\s*)*)\|\s*(?:safe|raw)\s*-?\}\}/g;
+const TRUSTED_TEMPLATE_VALUE_RE = /\b(?:csrf_token|csrf_field|csrf|url_for|static|asset|form\.hidden_tag|render_field|markdown|tojson|json_script|escapejs|forms?\.\w+\.label_tag)\b/i;
+function findTemplateSafeFilter(lines: string[], filePath: string): ScanIndicator[] {
+  if (!TEMPLATE_FILE_RE.test(filePath)) return [];
+  const found: ScanIndicator[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    for (const m of lines[i].matchAll(TEMPLATE_SAFE_RE)) {
+      const expr = m[1].trim();
+      if (/^["'\d]/.test(expr) || TRUSTED_TEMPLATE_VALUE_RE.test(expr) || /\|\s*(?:tojson|escape|e|forceescape|urlencode)\b/.test(m[2] ?? "")) continue;
+      found.push({ id: "xss", label: "Template Output Marked Safe", severity: "medium", line: i + 1,
+        detail: `{{ ${expr}|safe }} writes '${expr}' into the page without escaping: HTML or script in it runs in the visitor's browser -- drop |safe, or sanitize the value (bleach / DOMPurify) and mark only that result safe` });
+    }
+  }
+  return found;
+}
+
+// express-session / cookie-session configured with a literal `secret`: anyone with the repository can forge a session cookie.
+// A value read from the environment is the fix, so only a quoted literal counts.
+function findSessionLiteralSecret(lines: string[]): ScanIndicator[] {
+  let local: string | undefined;
+  for (const l of lines) { const m = SESSION_MIDDLEWARE_IMPORT_RE.exec(l); if (m) { local = m[1] ?? m[2]; break; } }
+  if (!local) return [];
+  const callRe = new RegExp(`\\b${local}\\s*\\(\\s*\\{`);
+  const found: ScanIndicator[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!callRe.test(lines[i])) continue;
+    for (let j = i; j < Math.min(lines.length, i + 12); j++) {
+      const m = /\b(?:secret|keys)\s*:\s*\[?\s*(["'`])([^"'`$\n]{3,})\1/.exec(lines[j]);
+      if (m) { found.push({ id: "hardcoded-secret", label: "Hardcoded Session Secret", severity: "high", line: j + 1,
+        detail: `${local}({ secret: "${m[2].slice(0, 3)}..." }): the session-signing secret is a literal in source control -- read it from the environment so a cookie cannot be forged by anyone who can see the code` }); break; }
+      if (j > i && /^\s*\}\s*\)/.test(lines[j])) break;
+    }
+  }
+  return found;
+}
+
+// Flask / Werkzeug: `response.set_cookie("token", value)` with no httponly=True on an auth/session-named cookie (the same name
+// filter as res.cookie above: preference and analytics cookies are not worth the noise).
+function findPythonAuthCookieFlags(lines: string[]): ScanIndicator[] {
+  const found: ScanIndicator[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (isNonExecutableLine(lines[i]) || !/\.set_cookie\s*\(/.test(lines[i])) continue;
+    let call = "", depth = 0;
+    for (let j = i; j < Math.min(lines.length, i + 10); j++) {
+      const text = j === i ? lines[j].slice(lines[j].search(/\.set_cookie\s*\(/)) : lines[j];
+      for (const ch of text) { call += ch; if (ch === "(") depth++; else if (ch === ")" && --depth === 0) break; }
+      if (depth === 0 && call.includes("(")) break;
+      call += " ";
+    }
+    const name = /\.set_cookie\s*\(\s*(?:key\s*=\s*)?["']([^"']+)["']/.exec(call)?.[1] ?? "";
+    if (!AUTH_COOKIE_RE.test(name) || /\bhttponly\s*=/.test(call)) continue;
+    found.push({ id: "cookie-no-httponly", label: "Auth Cookie Missing HttpOnly", severity: "medium", line: i + 1,
+      detail: `set_cookie("${name}", ...) without httponly=True: page scripts (and so XSS) can read the session/auth cookie` });
+  }
+  return found;
+}
+
 function findTemplateAutoescapeOff(lines: string[]): ScanIndicator[] {
   return runDetector(lines, AUTOESCAPE_OFF_RE, "xss", "Template Auto-Escaping Disabled", "high",
     "Template output escaping is switched off: every interpolated value renders as raw HTML, so stored or reflected input becomes XSS -- leave autoescape on and mark only trusted markup safe");
@@ -8451,6 +8515,9 @@ export function analyzeFile(
     ...findCookieInsecurityOtherLangs(codeLines),
     ...findSessionCookieFlags(codeLines),
     ...findTemplateAutoescapeOff(codeLines),
+    ...findTemplateSafeFilter(codeLines, file_path),
+    ...findSessionLiteralSecret(codeLines),
+    ...(lang === "python" ? findPythonAuthCookieFlags(codeLines) : []),
   ];
   const suppressedKeys = new Set(suppressedSinks.map(x => `${x.id}:${x.line}`));
   // The exception to the rule above: rules whose sinks every engine reads from the model registry and whose regex

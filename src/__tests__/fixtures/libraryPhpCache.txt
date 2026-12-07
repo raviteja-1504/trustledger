@@ -1,0 +1,12 @@
+<?php
+class StreamHandler {
+    private function apply(RequestInterface $request, array &$context): ?\Closure
+    {
+        $uri = $request->getUri();
+        $cache = $this->sessionCache();
+        $key = StreamTlsSessionCache::peerKey(self::canonicalConnectionHost($host), $uri->getPort() ?? 443, $context['ssl']);
+        $credentials = StreamTlsSessionCache::credentialFingerprint($context['ssl']);
+        $session = $cache->find($key, $credentials);
+        return null;
+    }
+}

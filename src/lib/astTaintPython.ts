@@ -234,6 +234,7 @@ const FLASK_ATTR_SOURCES = new Set(["args", "form", "json", "data", "values", "c
 const TORNADO_SELF_SOURCES = new Set(["get_argument", "get_arguments", "get_query_argument", "get_query_arguments", "get_body_argument", "get_body_arguments", "get_cookie", "get_secure_cookie"]);
 /** `request`, `req`, `request_obj`, `http_request`, ... -- a request object passed as a parameter is as attacker-controlled as the Flask global. */
 const REQUEST_NAME_RE = /^(?:\w+_)?(?:request|req)(?:_\w+)?$/i;
+const HTML_RETURN_FRAMEWORK_RE = /^\s*(?:from|import)\s+(?:flask|django|bottle|cherrypy|quart|werkzeug|web2py|pyramid|tornado|aiohttp)\b/m;
 const isRequestName = (name: string): boolean => REQUEST_NAME_RE.test(name);
 /** What a framework request object holds input in (Flask, Django, FastAPI/Starlette, Bottle): seeded on a helper's parameter to see what it reads. */
 const REQUEST_PARAM_ATTRS = ["args", "form", "values", "json", "data", "cookies", "headers", "files", "GET", "POST", "COOKIES", "META", "query_params", "path_params", "body", "query"] as const;
@@ -4570,7 +4571,9 @@ export function scanAstTaintPython(
       const deco = fn.parent?.type === "decorated_definition"
         ? fn.parent.namedChildren.filter(c => c?.type === "decorator").map(c => c!.text) : [];
       if (deco.some(t => FASTAPI_DECORATOR_RE.test(t))) return false; // FastAPI serializes returns as JSON
-      return deco.some(t => /^@\s*\w+(?:\.\w+)*\.route\s*\(/.test(t)) || paramNamesOf(fn).some(isRequestName) || registeredViews.has(fn.childForFieldName("name")?.text ?? "");
+      // a parameter NAMED request is only a handler's in a framework whose handlers return an HTML string; a library
+      // helper (`def merge_setting(request_setting, ...)`) or a FastAPI/Starlette dependency returns a value, not a page
+      return deco.some(t => /^@\s*\w+(?:\.\w+)*\.route\s*\(/.test(t)) || (HTML_RETURN_FRAMEWORK_RE.test(root.text) && paramNamesOf(fn).some(isRequestName)) || registeredViews.has(fn.childForFieldName("name")?.text ?? "");
     };
     const NON_HTML_RETURNS = new Set([
       "dictionary", "list", "tuple", "set", "list_comprehension", "dictionary_comprehension", "set_comprehension",

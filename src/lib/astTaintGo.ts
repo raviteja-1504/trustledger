@@ -922,7 +922,7 @@ function matchSinkGo(call: SyntaxNode): SinkMatch | null {
     if (msgs.length) return { id: "log-injection", sinkExpr: text, args: msgs };
   }
   // HTTP header injection
-  if (/^(?:[\w.]+)\.Header\(\)\.(?:Set|Add)$/.test(rawText) || /^(?:c|ctx)\.(?:Header|SetHeader|Set)$/.test(text)) {
+  if (/^(?:[\w.]+)\.Header\(\)\.(?:Set|Add)$/.test(rawText) || /^(?:c|ctx)\.(?:Header|SetHeader)$/.test(text) || (goCtx.fiberPkgs.size > 0 && /^(?:c|ctx)\.Set$/.test(text))) {
     if (args.length >= 2) return { id: "header-injection", sinkExpr: text, args };
   }
   // SSRF via raw text (client.Do is handled elsewhere)

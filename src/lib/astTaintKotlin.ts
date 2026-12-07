@@ -1957,7 +1957,7 @@ function checkCallSink(node: SyntaxNode, env: Env, ctx: EngineCtx, mask: TaintMa
   // ── ReDoS ──
   const regexArg = ctor === "Regex" ? pos[0] : ct === "Pattern.compile" || ct === "Pattern.matches" ? pos[0]
     : recv && (name === "toRegex" || name === "toPattern") ? recv
-    : recv && name === "matches" && pos[0] && pos[0].type !== "call_expression" ? pos[0] : null;
+    : null; // String.matches takes a Regex object in Kotlin, so a tainted argument is only dangerous through Regex(...) / toRegex(), handled above
   if (regexArg) {
     const escaped = regexArg.type === "call_expression" && /^(?:Regex\.escape|Pattern\.quote)$/.test(calleeText(regexArg) ?? "");
     const m = mask(regexArg, env);
