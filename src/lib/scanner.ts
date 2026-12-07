@@ -7630,6 +7630,16 @@ function computeBlastRadiusIndicators(
 
 // ── Risk calculation ───────────────────────────────────────────────────────────
 
+const JVM_APP_COMPONENT_RE = /@(?:Service|Component|Controller|RestController|Repository|Configuration|RequestMapping|GetMapping|PostMapping|Path|WebServlet|Named|Stateless)\b|\bextends\s+(?:Http|Generic)?Servlet\b|\b(?:javax|jakarta)\.(?:servlet|ws\.rs)\b|\borg\.springframework\.(?:web|stereotype)\b|\bio\.ktor\.server\b|\bio\.micronaut\b|\bio\.quarkus\b/;
+const GO_APP_FRAMEWORK_RE = /^\s*(?:\w+\s+)?"github\.com\/(?:gin-gonic\/gin|labstack\/echo(?:\/v\d+)?|gofiber\/fiber(?:\/v\d+)?|go-chi\/chi(?:\/v\d+)?|gorilla\/mux|beego\/beego|kataras\/iris|gobuffalo\/buffalo|revel\/revel)"/m;
+/** Does this file read as an application's own code (not a library's)? Gates findings whose only source is an assumed parameter. */
+export function looksLikeApplicationCode(lang: string, content: string): boolean {
+  if (lang === "java" || lang === "kotlin") return JVM_APP_COMPONENT_RE.test(content);
+  if (lang === "golang") return GO_APP_FRAMEWORK_RE.test(content);
+  if (lang === "cpp" || lang === "c") return false;
+  return true;
+}
+
 export function calculateRisk(indicators: ScanIndicator[], aiPct: number): RiskLevel {
   // Third-party/vendored findings (e.g. a pattern match inside jQuery's own
   // minified internals) are preserved as evidence on the file but must not
@@ -8662,6 +8672,12 @@ export function analyzeFile(
         });
       }
     }
+  }
+
+  // A parameter the engine only ASSUMED untrusted (no request read seen) is a sound guess in an application's own
+  // service / handler code and a wrong one in a library, where every public parameter is the caller's own value.
+  if (!looksLikeApplicationCode(lang, content)) {
+    for (let k = indicators.length - 1; k >= 0; k--) if (indicators[k].sourceAssumed) indicators.splice(k, 1);
   }
 
   const risk_score      = calculateRisk(indicators, ai_percentage);

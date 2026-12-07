@@ -10,7 +10,13 @@ const scan = (path: string, content: string) => runScan({ repo: "a/b", pr_number
 
 const HELPER = `package store
 
-import "os"
+import (
+\t"os"
+
+\t"github.com/gin-gonic/gin"
+)
+
+var _ = gin.Default
 
 func Save(dst string, data []byte) error {
 \tf, err := os.Create(dst)

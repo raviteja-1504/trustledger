@@ -134,7 +134,10 @@ describe("redirect and SSRF guards", () => {
 });
 
 describe("helpers and library functions (string parameters, no caller in the file)", () => {
-  const scan = (code: string) => analyzeFile("store/users.go", code).indicators;
+  // an application file (it imports a web framework): an assumed-untrusted parameter is a sound guess there
+  const asApp = (code: string) => code.replace("import (", "import (\n    \"github.com/gin-gonic/gin\"");
+  const scan = (code: string) => analyzeFile("store/users.go", asApp(code)).indicators;
+  const libScan = (code: string) => analyzeFile("store/users.go", code).indicators;
   const SQL = `package main\n\nimport (\n    "database/sql"\n    "fmt"\n)\n\nfunc getUser(db *sql.DB, username string) {\n    query := fmt.Sprintf(\n        "SELECT * FROM users WHERE username = '%s'",\n        username,\n    )\n\n    db.Query(query)\n}\n`;
   const CMD = `package main\n\nimport (\n    "os/exec"\n)\n\nfunc pingHost(host string) {\n    cmd := exec.Command("sh", "-c", "ping -c 1 "+host)\n    cmd.Run()\n}\n`;
   const PATH = `package main\n\nimport (\n    "os"\n)\n\nfunc readFile(filename string) ([]byte, error) {\n    path := "/var/www/uploads/" + filename\n    return os.ReadFile(path)\n}\n`;
@@ -144,6 +147,11 @@ describe("helpers and library functions (string parameters, no caller in the fil
       expect(f).toBeDefined();
       expect(f!.confidence).toBe(70);
       expect(f!.detail).toMatch(/assumed untrusted/);
+    }
+  });
+  it("the same helpers in a library file (no web framework) are not reported", () => {
+    for (const [code, id] of [[SQL, "sql-injection"], [CMD, "command-injection"], [PATH, "path-traversal"]] as const) {
+      expect(libScan(code).some(i => i.id === id)).toBe(false);
     }
   });
   it("a parameterised query, a fixed command, a cleaned name, or a non-string parameter is not", () => {

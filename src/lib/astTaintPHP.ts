@@ -1656,7 +1656,13 @@ function checkMemberCallSink(node: SyntaxNode, ctx: EngineCtx, taintMask: TaintM
   } else if (PHP_LOG_METHODS.has(methodName) && /^\$?(?:this->)?_?(?:\w*logger|log)$/i.test(node.namedChildren[0]?.text ?? "")) {
     // $logger->warning("login failed for " . $user) (PSR-3 / Monolog): the message; a context array is structured
     fireArg("log-injection", 0);
-  } else if (NOSQL_CALL_TAILS.has(methodName) && /mongo/i.test(ctx.root?.text ?? "mongo")) {
+  } else if (NOSQL_CALL_TAILS.has(methodName) && (
+    // findOne / updateOne / deleteOne / findMany are MongoDB-shaped names; plain find() / remove() is a cache, a
+    // repository, an Eloquent model -- those need a Mongo receiver or a Mongo mention in the file
+    !(methodName === "find" || methodName === "remove")
+    || /coll|mongo/i.test(node.namedChildren[0]?.text ?? "")
+    || /mongo/i.test(ctx.root?.text ?? "mongo")
+    || /\$_(?:GET|POST|REQUEST|COOKIE)\b/.test(ctx.root?.text ?? "$_GET"))) {
     // ->find($filter[, $options]): the filter document only -- options (projection, sort, limit) query nothing.
     fireArg("nosql-injection", 0);
   } else if (methodName === "createTemplate" || methodName === "renderString" || methodName === "fetchFromString") {

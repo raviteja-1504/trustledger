@@ -72,8 +72,9 @@ describe("the PHP session-guard rule runs on PHP only", () => {
   it("an INSERT in Java is not 'missing a $_SESSION check'; the same in PHP still is", () => {
     const java = `class Repo {\n  void save() {\n    jdbc.update("INSERT INTO users(name) VALUES(:name)", p);\n  }\n}\n`;
     expect(lines("src/Repo.java", java, "php-missing-session-guard")).toEqual([]);
-    const php = `<?php\n$db->query("INSERT INTO users(name) VALUES('x')");\n`;
-    expect(lines("save.php", php, "php-missing-session-guard")).toEqual([2]);
+    // the rule only applies to a script that reads request input (a library class with no request read is not a page)
+    const php = `<?php\n$n = $_POST['n'];\n$db->query("INSERT INTO users(name) VALUES('x')");\n`;
+    expect(lines("save.php", php, "php-missing-session-guard")).toEqual([3]);
   });
 });
 

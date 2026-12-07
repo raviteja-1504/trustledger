@@ -54,9 +54,16 @@ describe("methods called from another file of the batch", () => {
     expect(ldap(r, "Handler.java")).toEqual([5]);
     expect(ldap(r, "Finder.java")).toEqual([]);
   });
-  it("with no caller in the batch, a public method's String parameters are still assumed untrusted", () => {
-    const r = scan([["Finder.java", sinkClass]]);
+  it("with no caller in the batch, an application component's String parameters are still assumed untrusted", () => {
+    // same line numbers: the annotation sits on the class line
+    const service = sinkClass.replace("public class Finder", "@org.springframework.stereotype.Service public class Finder");
+    expect(service).not.toBe(sinkClass);
+    const r = scan([["Finder.java", service]]);
     expect(ldap(r, "Finder.java").sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([6, 11]);
+  });
+  it("the same public method in a plain library class is not assumed untrusted", () => {
+    const r = scan([["Finder.java", sinkClass]]);
+    expect(ldap(r, "Finder.java")).toEqual([]);
   });
 });
 

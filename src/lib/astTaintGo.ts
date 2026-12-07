@@ -1618,10 +1618,16 @@ function makeTaintMaskGo(
         if (el.type === "keyed_element") return el.namedChildren[1] ? m | taintMask(el.namedChildren[1], env) : m;
         return m | taintMask(el, env); // unkeyed literal element (slice/array literal entries)
       }, 0);
-      // `ArticleModel{Slug: slug}` handed to gorm's Where/First is a struct condition, which the ORM parameterises: the
-      // values travel as bind arguments, never as SQL text. A map, slice or bson document is not that.
+      // `FindOne(db, &ArticleModel{Slug: slug})`: a named struct handed straight to a call is a gorm struct condition,
+      // which the ORM parameterises -- the values travel as bind arguments, never as SQL text. Only when it IS the
+      // argument: a struct that is returned or assigned and read back field by field (`f.Name`) keeps its taint.
+      // A map, slice or bson document is not that.
+      const up = node.parent?.type === "unary_expression" ? node.parent.parent : node.parent;
       const ty = node.childForFieldName("type")?.text ?? "";
-      return /^[A-Za-z_][\w.]*$/.test(ty) && !/^(?:bson|bsonx|primitive|gin|fiber|echo)\./.test(ty) ? applyClears(mask, classOf("sql-injection")) : mask;
+      if (up?.type === "argument_list" && /^[A-Za-z_][\w.]*$/.test(ty) && !/^(?:bson|bsonx|primitive|gin|fiber|echo)\./.test(ty)) {
+        return applyClears(mask, classOf("sql-injection"));
+      }
+      return mask;
     }
     // A function VALUE carries whatever it captured: `func() string { return v }` returns v when called.
     // Bounded (shallow) so nested literals stay cheap.
