@@ -2117,7 +2117,8 @@ function checkCallSink(info: CallInfo, env: Env, ctx: EngineCtx) {
   }
   // regex built from user input
   if (arg0 && ((rootVar === "Pattern" && (tail === "compile" || tail === "matches")) ||
-               (rootVar !== "Pattern" && (tail === "matches" || tail === "replaceAll" || tail === "replaceFirst" || tail === "split")))) {
+               // String.matches(regex) takes ONE argument; passwordEncoder.matches(raw, encoded) is a hash comparison
+               (rootVar !== "Pattern" && ((tail === "matches" && args.length === 1) || tail === "replaceAll" || tail === "replaceFirst" || tail === "split")))) {
     fire("redos", argMasks[0], nodeText(arg0));
   }
   // template with attacker-controlled TEXT: template.replace("${user}", user)

@@ -1613,11 +1613,15 @@ function makeTaintMaskGo(
     if (node.type === "composite_literal") {
       const body = node.childForFieldName("body");
       if (!body) return 0;
-      return body.namedChildren.reduce((m: number, el) => {
+      const mask = body.namedChildren.reduce((m: number, el) => {
         if (!el) return m;
         if (el.type === "keyed_element") return el.namedChildren[1] ? m | taintMask(el.namedChildren[1], env) : m;
         return m | taintMask(el, env); // unkeyed literal element (slice/array literal entries)
       }, 0);
+      // `ArticleModel{Slug: slug}` handed to gorm's Where/First is a struct condition, which the ORM parameterises: the
+      // values travel as bind arguments, never as SQL text. A map, slice or bson document is not that.
+      const ty = node.childForFieldName("type")?.text ?? "";
+      return /^[A-Za-z_][\w.]*$/.test(ty) && !/^(?:bson|bsonx|primitive|gin|fiber|echo)\./.test(ty) ? applyClears(mask, classOf("sql-injection")) : mask;
     }
     // A function VALUE carries whatever it captured: `func() string { return v }` returns v when called.
     // Bounded (shallow) so nested literals stay cheap.

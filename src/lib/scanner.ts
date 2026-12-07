@@ -587,7 +587,7 @@ function looksLikeRealSecret(value: string): boolean {
 // suites routinely hardcode fake credentials for mocking. Branded/structural
 // patterns (Stripe keys, AWS keys, private keys, DB URLs) still fire since a
 // real leaked key checked into a test file is still a real exposed credential.
-const TEST_FILE_RE = /(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?|mocks?|specs?)\/|\.(?:test|spec)\.[jt]sx?$|(?:^|\/)test_\w+\.py$|_test\.(?:py|go)$/i;
+const TEST_FILE_RE = /(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?|mocks?|specs?)\/|\.(?:test|spec)\.[jt]sx?$|(?:^|\/)test_\w+\.py$|_test\.(?:py|go|rb)$|_spec\.rb$|Tests?\.(?:php|java|kt|cs)$|Spec\.kt$/i;
 
 // Well-known placeholder/example credentials used throughout official docs,
 // SDKs, and tutorials (e.g. AWS's canonical "EXAMPLE" key pair). These are
@@ -2024,6 +2024,16 @@ function foldAdjacentStrings(line: string): string {
   return s;
 }
 
+// Laravel / Lumen validation rules: `'password' => 'required|string|min:6|confirmed'` names a field and says what it must be;
+// the string is a rule list, not a password.
+const VALIDATION_RULE_WORD = "(?:required|nullable|sometimes|filled|present|string|confirmed|min|max|size|between|email|numeric|integer|alpha_num|alpha_dash|regex|same|different|unique|exists|in|not_in|bail|array|boolean|date|url|digits|password)(?::[^|'\"]*)?";
+const VALIDATION_RULE_RE = new RegExp(`=>\\s*['"]${VALIDATION_RULE_WORD}(?:\\|${VALIDATION_RULE_WORD})*['"]`);
+function isValidationRuleLine(line: string): boolean {
+  const m = VALIDATION_RULE_RE.exec(line);
+  // a rule list names at least two rules or a rule with an argument; a lone word such as `'in'` could still be a value
+  return !!m && /[|:]/.test(m[0]);
+}
+
 function findSecrets(lines: string[], file_path: string): ScanIndicator[] {
   if (DEMO_DATA_FILE_RE.test(file_path)) return [];
   const isTestFile = TEST_FILE_RE.test(file_path);
@@ -2078,6 +2088,7 @@ function findSecrets(lines: string[], file_path: string): ScanIndicator[] {
       const hit = findCredentialAssignment(lines[i], file_path, { isPlaceholder: v => PLACEHOLDER_VALUE_RE.test(v) || DUMMY_SECRET_VALUES_RE.test(v) });
       if (!hit) continue;
       if (KNOWN_PLACEHOLDER_SECRET_RE.test(lines[i])) continue;
+      if (isValidationRuleLine(lines[i])) continue;
       found.push({ id:"hardcoded-secret", label: hit.passwordLike ? "Hardcoded password" : "Hardcoded secret", severity: hit.passwordLike ? "critical" : "high", line:i+1, detail:`Credential assigned to "${hit.key}" — move it to an environment variable or secrets manager` });
     }
   }
@@ -7562,8 +7573,12 @@ export function calculateRisk(indicators: ScanIndicator[], aiPct: number): RiskL
   // wrote or can fix, and treating them as CRITICAL is exactly what produced
   // false-positive attestation requirements on vendor bundles.
   const own = indicators.filter(i => i.codeCategory !== "third_party" && i.codeCategory !== "test_code");
-  if (own.some(i => i.severity === "critical")) return "CRITICAL";
-  if (own.some(i => i.severity === "high"))     return "HIGH";
+  // A flow whose source is only ASSUMED (a parameter of a function nothing in the file calls: no request read, no framework
+  // binding) is a "likely" finding, not a confirmed one: it is shown at its own severity but may not hold the file at
+  // CRITICAL/HIGH or block a merge on its own. A caller that really passes request data raises it through the traced paths.
+  const weigh = (i: ScanIndicator) => i.sourceAssumed && (i.severity === "critical" || i.severity === "high") ? "medium" : i.severity;
+  if (own.some(i => weigh(i) === "critical")) return "CRITICAL";
+  if (own.some(i => weigh(i) === "high"))     return "HIGH";
   // Thresholds calibrated for the new three-phase sigmoid (centred at 0.55).
   // A clearly AI file scores 0.80–0.96; a borderline human/AI file scores ~0.50.
   if (aiPct > 0.75)                                    return "HIGH";
@@ -7769,6 +7784,21 @@ function confidenceLabelFor(c: number): ScanIndicator["confidenceLabel"] {
   if (c >= 70) return "medium-confidence";
   if (c >= 50) return "low-confidence";
   return "needs-review";
+}
+
+/** A source line longer than this is generated or minified: nobody writes a 1,500-character line by hand. */
+const BUNDLED_LINE_LENGTH = 1500;
+
+/**
+ * attachEvidence, except that a finding on a bundled/minified line (a Closure loader or a minified timeago pasted among
+ * hand-written files) is third-party evidence even when the file as a whole is not minified.
+ */
+function attachEvidenceByLine(indicators: ScanIndicator[], category: "application" | "third_party" | "test_code", lines: string[]): ScanIndicator[] {
+  const bundled = (i: ScanIndicator) => !!i.line && (lines[i.line - 1]?.length ?? 0) > BUNDLED_LINE_LENGTH;
+  return [
+    ...attachEvidence(indicators.filter(i => !bundled(i)), category),
+    ...attachEvidence(indicators.filter(bundled), category === "application" ? "third_party" : category),
+  ];
 }
 
 function attachEvidence(indicators: ScanIndicator[], category: "application" | "third_party" | "test_code"): ScanIndicator[] {
@@ -8311,7 +8341,11 @@ export function analyzeFile(
     // calls only: in JS/TS, "eval()" inside a string (a description, a title, a sample shown in the UI) is text
     // (the import is looked for in the real source: the lines passed on have their string literals blanked, `"child_process"` included)
     ...findEvalExec(callOnlyLines(codeLines, tsSourceFile), /\bchild_process\b/.test(content), codeLines)
-      .filter(f => !(f.id === "command-injection" && isTaskRunnerScript(file_path, content))),
+      .filter(f => !(f.id === "command-injection" && isTaskRunnerScript(file_path, content)))
+      // C/C++: a shell command is system()/popen()/exec*(); a method that merely contains "exec" (a database client's
+      // `execSync(...)`) is not one
+      .filter(f => !(f.id === "command-injection" && (lang === "cpp" || lang === "c")
+        && !/(?<![\w.>:])(?:system|popen|_popen|_wsystem|execl\w*|execv\w*|ShellExecute\w*|CreateProcess\w*|WinExec)\s*\(/.test(codeLines[(f.line ?? 1) - 1] ?? ""))),
     ...findJwtBypass(codeLines),
     ...(lang === "typescript" || lang === "javascript" || lang === "java" || lang === "kotlin" || lang === "golang" ? findJwtDecodeWithoutVerify(codeLines) : []),
     ...findTlsVerificationDisabled(codeLines),
@@ -8352,7 +8386,8 @@ export function analyzeFile(
     ...findPathTraversalTainted(codeLines),
     ...findZipSlip(codeLines),
     ...findPHPFileInclusion(codeLines),
-    ...findPrototypePollution(codeLines),
+    // an object prototype exists in JavaScript/TypeScript only (a Python `type[params.Body] = ...` annotation matched the index-assignment shape)
+    ...(lang === "javascript" || lang === "typescript" ? findPrototypePollution(codeLines) : []),
     ...findInsecureRandomness(codeLines),
     ...findInsecureRandomnessPythonStrings(codeLines, file_path),
     ...findInsecureRandomnessGoFunc(codeLines),
@@ -8430,7 +8465,7 @@ export function analyzeFile(
     ...astIndicators.filter(i => !(i.id === "eval-exec" && callHasOnlyConstantCommand(lines, (i.line ?? 1) - 1)
       && !(phpTree && /"[^"\n]*(?:\$[A-Za-z_]|\{\$)[^"\n]*"/.test(lines[(i.line ?? 1) - 1] ?? "")))),
   ];
-  const vulnIndicators = attachEvidence(vulnIndicatorsRaw, fileCategory);
+  const vulnIndicators = attachEvidenceByLine(vulnIndicatorsRaw, fileCategory, lines);
 
   // Security scan — all detectors
   const rawIndicators: ScanIndicator[] = [
@@ -8442,7 +8477,7 @@ export function analyzeFile(
     // attachEvidence so registry detectors get the same cwe/confidence
     // defaults and third-party/vendored-file exclusion as every other
     // security detector below.
-    ...attachEvidence(detectorRegistry.runAll({ content, lines, file_path, language: lang }, "security"), fileCategory),
+    ...attachEvidenceByLine(detectorRegistry.runAll({ content, lines, file_path, language: lang }, "security"), fileCategory, lines),
   ];
 
   // Dedup by id+line, preserving which detector(s) independently flagged the
