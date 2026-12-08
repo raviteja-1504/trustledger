@@ -488,19 +488,15 @@ function IntegrationsTab({ policy, setPolicy }: {
   const [scanCount,    setScanCount]      = useState<number | null>(null);
   const [blockedCount, setBlockedCount]   = useState<number | null>(null);
 
-  // Load live GitHub stats from dashboard API, fall back to sensible mock values
+  // Live GitHub stats from the dashboard API; on failure they stay "—" (never made-up numbers).
   const loadGitHubStats = useCallback(async () => {
     try {
       const data = await api.dashboard(orgName, 30);
       setRepoCount(data.repos.length);
       setScanCount(data.scan_count);
       setBlockedCount(data.unattested_deploy_count);
-    } catch {
-      setRepoCount(5);
-      setScanCount(51);
-      setBlockedCount(3);
-    }
-  }, []);
+    } catch { /* leave the stats unknown */ }
+  }, [orgName]);
 
   useEffect(() => { loadGitHubStats(); }, [loadGitHubStats]);
 
@@ -537,9 +533,15 @@ function IntegrationsTab({ policy, setPolicy }: {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <p className="text-sm font-bold text-gray-900">GitHub App</p>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full ring-1 ring-emerald-200">
-                <CheckIcon size={10} /> Connected
-              </span>
+              {repoCount !== null && repoCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full ring-1 ring-emerald-200">
+                  <CheckIcon size={10} /> Connected
+                </span>
+              ) : repoCount === 0 ? (
+                <span className="text-[11px] font-semibold text-gray-400 bg-gray-50 px-2 py-0.5 rounded-full ring-1 ring-gray-200">
+                  No repositories yet
+                </span>
+              ) : null}
             </div>
             <p className="text-xs text-gray-500 mt-1">
               Posts PR status checks, blocks merges on policy violations, comments risk summaries on pull requests.
@@ -667,9 +669,6 @@ function IntegrationsTab({ policy, setPolicy }: {
 
       {/* Microsoft Teams */}
       <TeamsIntegration policy={policy} setPolicy={setPolicy} />
-
-      {/* GitLab */}
-      <GitLabIntegration />
 
       {/* Jira */}
       <JiraIntegration />
@@ -2156,7 +2155,7 @@ const ALL_TABS: { key: Tab; label: string }[] = [
 ];
 
 // Held back for now (the pages and their routes are untouched): remove a key here to show its tab again.
-const HIDDEN_TABS: ReadonlySet<Tab> = new Set<Tab>(["policies", "repositories", "integrations", "webhooks", "roles", "sso"]);
+const HIDDEN_TABS: ReadonlySet<Tab> = new Set<Tab>(["repositories", "webhooks", "roles", "sso"]);
 const TABS = ALL_TABS.filter(t => !HIDDEN_TABS.has(t.key));
 
 export default function SettingsPage() {
