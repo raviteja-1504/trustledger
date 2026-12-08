@@ -128,6 +128,7 @@ import { cweFor as cweEntryFor } from "./cweMap";
 import type { OwaspCategory } from "./cweMap";
 import { scanHallucinatedMethodCalls } from "./hallucinatedMethodCall";
 import { scanLicenseContamination, dropProjectWideLicenseHeaders } from "./licenseContamination";
+import { demoteConstantOnlyHelpers } from "./constantCallerHelpers";
 import { isDockerfilePath } from "./scannableFiles";
 import { findKotlinTaintFindings } from "./kotlinTaint";
 import { findRubyTaintFindings } from "./rubyTaint";
@@ -5581,6 +5582,33 @@ function findSSRFTainted(lines: string[]): ScanIndicator[] {
 // sink call name + any taint evidence within a nearby window, rather than
 // exact-name matching -- since that's the one approach already proven to
 // work against this exact problem in this exact codebase.
+/**
+ * Does the call that opens at `re`'s match on this line take only constants -- string literals and calls on constants
+ * (`Clean.trim("ls")`, `arrayOf("sh", "-c", "ls")`) -- with no variable in its arguments? A call that does not close
+ * on the line is not judged (false).
+ */
+function callTakesOnlyConstants(line: string, re: RegExp): boolean {
+  const m = re.exec(line);
+  if (!m) return false;
+  let depth = 0;
+  let args = "";
+  for (let k = m.index + m[0].length - 1; k < line.length; k++) {
+    const ch = line[k];
+    if (ch === "(") { depth++; if (depth === 1) continue; }
+    if (ch === ")") { depth--; if (depth === 0) { args = line.slice(m.index + m[0].length, k); break; } }
+  }
+  if (depth !== 0 || !args.trim()) return false;
+  const bare = args.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "\"\"");
+  if (/"[^"]*\$[{A-Za-z_]/.test(args)) return false;   // a string template interpolates a variable
+  for (const t of bare.matchAll(/[A-Za-z_]\w*/g)) {
+    const before = bare[t.index! - 1];
+    const after = bare.slice(t.index! + t[0].length).trimStart()[0];
+    if (before === "." || after === "(" || /^[A-Z]/.test(t[0])) continue;   // a method, a call, a class / constant
+    return false;                                                           // a variable
+  }
+  return true;
+}
+
 function findCommandInjectionTainted(lines: string[]): ScanIndicator[] {
   const CMD_SINK_RE = [
     /Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec\s*\(/,
@@ -5594,6 +5622,7 @@ function findCommandInjectionTainted(lines: string[]): ScanIndicator[] {
       if (isNonExecutableLine(lines[i])) continue;
       if (!re.test(lines[i])) continue;
       if (CMD_INJECTION_RE.some(r => r.test(lines[i]))) continue;
+      if (callTakesOnlyConstants(lines[i], re)) continue;   // a process call whose arguments are all literals: no input reaches it
       if (hasTaintNearby(lines, i, 10)) {
         seen.add(i);
         found.push({ id:"command-injection", label:"Command Injection", severity:"critical", line:i+1,
@@ -9929,6 +9958,17 @@ export function runScan(input: ScanInput): ScanOutput {
     }
   }
   const perFileEnd = Date.now();
+
+  // A helper whose every call in this scan passes a literal runs no input through its shell command (constantCallerHelpers.ts).
+  {
+    const byPath = new Map(files.map(f => [f.file_path, f]));
+    for (const path of demoteConstantOnlyHelpers(files, new Map(allFiles.map(f => [f.path, f.content ?? ""])))) {
+      const f = byPath.get(path);
+      if (!f) continue;
+      f.risk_indicators = Array.from(new Set(f.indicators.map(i => i.id)));
+      f.risk_score = calculateRisk(f.indicators, f.ai_percentage);
+    }
+  }
 
   // A header the project puts on many of its own files is its licence, not copied code (licenseContamination.ts).
   {

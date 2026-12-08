@@ -772,8 +772,8 @@ function callMask(call: SyntaxNode, env: Env, ctx: EngineCtx): number {
     return m;
   }
   // a function in another file of the batch: what its return carries (input it reads itself; what flows through from an argument)
-  if (!recv) {
-    const aux = ctx.crossFileFacts?.get(AUX_PREFIX + target);
+  {
+    const aux = !recv ? ctx.crossFileFacts?.get(AUX_PREFIX + target) : crossFileMethodFacts(recv, name, call, ctx, AUX_PREFIX);
     if (aux) {
       let far = 0;
       for (const f of aux) {
@@ -1275,7 +1275,9 @@ function createWalker(ctx: EngineCtx, opts: WalkOpts) {
       }
     }
     // a function in another file of the batch whose parameter reaches a sink there
-    const facts = !recv && targets.length === 0 ? ctx.crossFileFacts?.get(ctx.fnAlias.get(name) ?? name) : undefined;
+    const facts = targets.length === 0
+      ? (!recv ? ctx.crossFileFacts?.get(ctx.fnAlias.get(name) ?? name) : crossFileMethodFacts(recv, name, call, ctx))
+      : undefined;
     if (facts) {
       for (const fact of facts) {
         const a = args[fact.index];
@@ -2181,6 +2183,32 @@ function collectBases(root: SyntaxNode): Map<string, string[]> {
   return out;
 }
 /** A class and every class above it (its bases, theirs, ...). */
+/** The file's own class hierarchy plus the bases other files of the batch published (`H:Class` facts). */
+function withIncomingBases(own: Map<string, string[]>, facts: ReadonlyMap<string, readonly ParamSinkFact[]> | undefined): Map<string, string[]> {
+  if (!facts) return own;
+  for (const [key, list] of facts) {
+    if (!key.startsWith(HIERARCHY_PREFIX)) continue;
+    const cls = key.slice(HIERARCHY_PREFIX.length);
+    const known = own.get(cls) ?? [];
+    const extra = (list[0]?.sinkExpr ?? "").split(",").filter(b => b && !known.includes(b));
+    if (extra.length || !own.has(cls)) own.set(cls, [...known, ...extra]);
+  }
+  return own;
+}
+
+/** The cross-file facts of method `name` on `cls` and on every class it may be a stand-in for or for which it may stand in (virtual dispatch). */
+function crossFileMethodFacts(recv: SyntaxNode, name: string, call: SyntaxNode, ctx: EngineCtx, prefix = ""): ParamSinkFact[] | undefined {
+  if (!ctx.crossFileFacts?.size) return undefined;
+  const r = recv.type === "pointer_expression" ? field(recv, "argument") : recv;
+  const cls = r?.type === "this" ? ctx.current?.cls ?? null : r?.type === "identifier" ? declaredClassOf(r.text, call) : null;
+  if (!cls) return undefined;
+  const out: ParamSinkFact[] = [];
+  for (const c of new Set([...ancestorsOf(cls, ctx), ...descendantsOf(cls, ctx)])) {
+    for (const fact of ctx.crossFileFacts.get(`${prefix}${METHOD_PREFIX}${c}::${name}`) ?? []) out.push(fact);
+  }
+  return out.length ? out : undefined;
+}
+
 function ancestorsOf(cls: string, ctx: EngineCtx, seen = new Set<string>()): string[] {
   if (seen.has(cls)) return [];
   seen.add(cls);
@@ -2290,6 +2318,10 @@ function crossFileReleases(facts: readonly ParamSinkFact[] | undefined): Map<str
  * never compete with the function's taint-sink facts for its capped list; a file-scope variable some function taints
  * is keyed `g:<name>`. */
 const AUX_PREFIX = "m:";
+/** A member function's facts, keyed by its class: `M:Class::name` (the bare-name key cannot tell two classes' same-named methods apart). */
+const METHOD_PREFIX = "M:";
+/** A class's direct bases, published so a call through a `Base *` in one file sees the overrides in another: `H:Class`. */
+const HIERARCHY_PREFIX = "H:";
 /** The taint classes that cross a file boundary at a return, an out-parameter or a global: all of them. What is restricted is
  * WHICH parameters can carry it (see BUFFER_PARAM_RE). */
 const CROSS_FILE_TAINT = ALL;
@@ -2458,7 +2490,7 @@ function makeCtx(content: string, filePath: string, root: SyntaxNode, suppressed
     filePath, content, lines: content.split("\n"), root, fns, byName, propagating: new Map(), intrinsic: new Map(), seeded: new Map(),
     suppressed, findings: [], seen: new Set(), crossFileFacts, aliases: new Map(), capacity: new Map(), strLen: new Map(), fnAlias: new Map(), freesParam: collectFreesParam(fns, collectGlobals(root), crossFileFacts), seededMem: new Map(),
     globalNames: collectGlobals(root), globalTaint: new Map(), speculative: false, current: null,
-    refs: new Map(), slots: new Map(), memSum: new Map(), seededGlobals: new Map(), fills: new Map(), lambdas: new Map(), borrows: new Map(), views: new Map(), bases: collectBases(root),
+    refs: new Map(), slots: new Map(), memSum: new Map(), seededGlobals: new Map(), fills: new Map(), lambdas: new Map(), borrows: new Map(), views: new Map(), bases: withIncomingBases(collectBases(root), crossFileFacts),
   };
   // a file-scope variable another file taints (`extern char *badData;` read here)
   for (const name of ctx.globalNames) {
@@ -2632,6 +2664,10 @@ export function computeCppFnSinkFacts(
       if (cls & CROSS_FILE_TAINT) out.set(GLOBAL_PREFIX + name, [{ index: -2, isRest: false, id: "taint-global", sinkClass: cls & CROSS_FILE_TAINT, sinkExpr: `${name}|${cls & CROSS_FILE_TAINT}`, file: filePath, line: 1, via: [name] }]);
     }
     const ranges = all.map(f => ({ name: f.name, start: f.decl.startPosition.row + 1, end: f.decl.endPosition.row + 1 }));
+    // this file's class hierarchy, for a call through a base-class pointer in another file
+    for (const [cls, bases] of collectBases(root)) {
+      if (bases.length) out.set(HIERARCHY_PREFIX + cls, [{ index: -3, isRest: false, id: "hierarchy", sinkClass: 0, sinkExpr: bases.join(","), file: filePath, line: 0, via: [] }]);
+    }
     const run = (f: LocalFn, env: Env): AstTaintCppFinding[] => {
       ctx.findings = []; ctx.seen = new Set(); ctx.seeded = new Map(); ctx.seededMem = new Map(); ctx.current = f;
       freshWalkState(ctx);
@@ -2697,6 +2733,7 @@ export function computeCppFnSinkFacts(
       for (const [i, cls] of ctx.propagating.get(f.id) ?? []) if (cls & CROSS_FILE_TAINT && f.params[i]?.bufLike) mem.push(memFact(i, "taint-prop", String(cls & CROSS_FILE_TAINT), cls & CROSS_FILE_TAINT));
       for (const [i, bySource] of ctx.fills.get(f.id) ?? []) for (const [j, cls] of bySource) if (cls & CROSS_FILE_TAINT && f.params[i]?.bufLike && (j < 0 || f.params[j]?.bufLike)) mem.push(memFact(i, "taint-fill", `${j}|${cls & CROSS_FILE_TAINT}`, cls & CROSS_FILE_TAINT));
       if (mem.length > 0) { const list = out.get(AUX_PREFIX + f.name) ?? []; mergeSinkFacts(list, mem); out.set(AUX_PREFIX + f.name, list); }
+      if (mem.length > 0 && f.cls) { const key = `${AUX_PREFIX}${METHOD_PREFIX}${f.cls}::${f.name}`; const list = out.get(key) ?? []; mergeSinkFacts(list, mem); out.set(key, list); }
       if (f.params.length === 0) continue;
       const facts: ParamSinkFact[] = [];
       for (const p of f.params) {
@@ -2718,6 +2755,7 @@ export function computeCppFnSinkFacts(
       const list = out.get(f.name) ?? [];
       mergeSinkFacts(list, facts);
       out.set(f.name, list);
+      if (f.cls) { const key = `${METHOD_PREFIX}${f.cls}::${f.name}`; const ml = out.get(key) ?? []; mergeSinkFacts(ml, facts); out.set(key, ml); }
     }
   } catch (err) {
     console.error(`[astTaintCpp] threw computing fn sink facts for ${filePath}:`, err);

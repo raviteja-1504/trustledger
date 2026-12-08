@@ -1824,6 +1824,11 @@ function provenLiteralPy(n: SyntaxNode | null, env: Env, depth = 0): boolean {
     case "concatenated_string": case "parenthesized_expression":
       return n.namedChildren.every(c => provenLiteralPy(c, env, depth + 1));
     case "identifier": return slotProven(n.text);
+    // `h.v` where `h = Holder("ls")` and Holder keeps its argument in `v` (see the assignment handling: the instance is marked)
+    case "attribute": {
+      const o = n.childForFieldName("object");
+      return o?.type === "identifier" && slotProven(`inst:${o.text}`);
+    }
     case "binary_operator":
       return provenLiteralPy(n.childForFieldName("left"), env, depth + 1) && provenLiteralPy(n.childForFieldName("right"), env, depth + 1);
     case "subscript": {
@@ -2759,6 +2764,7 @@ function createWalkerPy(h: WalkHooksPy) {
         const mask = taintMask(right, env);
         if (left.type === "identifier") {
           markAssignedPy(env, left.text, provenLiteralPy(right, env));
+          markAssignedPy(env, `inst:${left.text}`, constantInstancePy(left, right, env, h.localFns, provenLiteralPy));
           env.set(left.text, mask);
           // Record object alias: `b = a` (identifier = identifier, untainted)
           const aliases = OBJECT_ALIASES_PY.get(env);
@@ -4032,6 +4038,59 @@ function selfFieldWritesPy(init: LocalFn): SyntaxNode[] {
 }
 /** Which constructor arguments (0 = the first after `self`) a class keeps in its fields: `RequestModel(path)` whose
  * `__init__` does `self.metadata = {"files": [path]}` holds `path`. */
+/**
+ * `h = Holder("ls")`: true when Holder is a class of this file whose fields are written ONLY by its __init__ (from its
+ * parameters), every argument it keeps is a proven constant, and `h` is afterwards only ever READ as `h.field` in this
+ * function (never called, passed on, assigned into or rebound), so nothing else can put input into it.
+ */
+function constantInstancePy(
+  left: SyntaxNode, right: SyntaxNode, env: Env, localFns: ReadonlyMap<string, LocalFn>,
+  proven: (n: SyntaxNode | null, env: Env) => boolean,
+): boolean {
+  if (right.type !== "call") return false;
+  const fn = right.childForFieldName("function");
+  const init = fn?.type === "identifier" ? localFns.get(`${fn.text}.__init__`) : undefined;
+  if (!init) return false;
+  const kept = constructorKeptArgsPy(init);
+  if (!kept.length) return false;
+  const args = right.childForFieldName("arguments")?.namedChildren.filter((c): c is SyntaxNode => !!c) ?? [];
+  if (args.some(a => a.type === "keyword_argument" || a.type === "list_splat" || a.type === "dictionary_splat")) return false;
+  if (!kept.every(i => !!args[i] && proven(args[i], env))) return false;
+  // no other method of the class writes a field
+  let def: SyntaxNode | null = init.body.parent;
+  while (def && def.type !== "class_definition") def = def.parent;
+  if (!def) return false;
+  let rewrites = false;
+  const scan = (n: SyntaxNode, inInit: boolean) => {
+    if (rewrites) return;
+    if (n.type === "function_definition") inInit = n.childForFieldName("name")?.text === "__init__";
+    if (!inInit && (n.type === "assignment" || n.type === "augmented_assignment")) {
+      const l = n.childForFieldName("left");
+      if (l?.type === "attribute" && l.childForFieldName("object")?.text === "self") { rewrites = true; return; }
+    }
+    for (const c of n.namedChildren) if (c) scan(c, inInit);
+  };
+  scan(def, false);
+  if (rewrites) return false;
+  // `h` is only ever read as `h.field` in the enclosing function
+  const scope = enclosingFunctionPy(left) ?? left.tree.rootNode;
+  let touched = false;
+  const uses = (n: SyntaxNode) => {
+    if (touched) return;
+    if (n.type === "identifier" && n.text === left.text && n.startIndex !== left.startIndex) {
+      const p = n.parent;
+      const fieldRead = p?.type === "attribute" && p.childForFieldName("object")?.startIndex === n.startIndex
+        && p.parent?.type !== "call" && !(p.parent?.type === "assignment" && p.parent.childForFieldName("left")?.startIndex === p.startIndex)
+        && p.parent?.type !== "augmented_assignment" && p.parent?.type !== "delete_statement";
+      if (!fieldRead) touched = true;
+      return;
+    }
+    for (const c of n.namedChildren) if (c) uses(c);
+  };
+  uses(scope);
+  return !touched;
+}
+
 function constructorKeptArgsPy(init: LocalFn): number[] {
   const names = new Set<string>();
   const ids = (n: SyntaxNode) => { if (n.type === "identifier") names.add(n.text); for (const c of n.namedChildren) if (c) ids(c); };
