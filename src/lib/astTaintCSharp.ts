@@ -1112,6 +1112,23 @@ function makeTaintMaskCSharp(ctx: EngineCtx): TaintMaskFnCS {
         // proof pass: a local method with no summary entry returns nothing the caller gave it
         if (ctx.proof) return 0;
       }
+      // A method of another file that returns request input (or passes an argument through): `Src.GetCmd(Request)`
+      if (fn?.type === "member_access_expression" && ctx.crossFileFacts?.size && !callees.length) {
+        const parts = (text ?? "").split(".");
+        const recv = parts[parts.length - 2];
+        const type = recv && recv !== "this" ? ctx.varTypes.get(recv) ?? (/^[A-Z]/.test(recv) ? recv : undefined) : undefined;
+        const key = type ? csFactKeyForCall(stripGenerics(type), parts[parts.length - 1], ctx.crossFileFacts, ctx) : null;
+        const list = key ? ctx.crossFileFacts.get(`src:${key}`) : undefined;
+        if (list) {
+          let m = 0;
+          for (const fact of list) {
+            if (fact.param?.arity !== undefined && !(fact.param.varargs ? args.length >= fact.param.arity - 1 : args.length <= fact.param.arity)) continue;
+            if (fact.index === -1) m |= fact.sinkClass;
+            else if (args[fact.index]) m |= taintMask(args[fact.index], env) & fact.sinkClass;
+          }
+          if (m) return m;
+        }
+      }
       // `string Echo(string s) => s; Echo(input)`: a LOCAL function (declared inside the calling method) is judged by its body
       if (fn?.type === "identifier" && !ctx.methodsByName.has(fn.text) && localFunctionDepth < 3) {
         const lf = localFunctionNamed(fn);
@@ -1481,6 +1498,7 @@ function csFactOwnersOf(facts: ReadonlyMap<string, unknown>): Map<string, Set<st
   if (!owners) {
     owners = new Map();
     for (const key of facts.keys()) {
+      if (key.startsWith("src:")) continue;                // a return summary, not a class
       const parts = key.split(".");
       if (parts.length < 3) continue;                       // a simple `Class.Method` key carries no namespace
       const cls = parts[parts.length - 2];
@@ -3368,6 +3386,19 @@ export function computeCSharpMethodSinkFacts(
         const mods = decl.namedChildren.filter(c => c?.type === "modifier").map(c => c!.text);
         if (!mods.some(m => CS_CALLABLE_MODIFIERS.has(m))) continue;
         const info = extractMethodInfo(decl);
+        // What the method returns: index -1 whatever it is passed (it reads the request itself), index i the classes of
+        // argument i that survive to the return. Published under `src:<Type.Method>` so a caller in another file can use it.
+        const summaryKey = info ? [...localMethods.values()].find(m => m.decl.startIndex === decl.startIndex)?.key : undefined;
+        const returns = summaryKey ? ctx.propagatingParams.get(summaryKey) : undefined;
+        if (info && returns && returns.size) {
+          const nsOf = namespaceOfCS(root, decl);
+          const srcFacts: ParamSinkFact[] = [...returns].map(([index, surviving]) => ({
+            index, isRest: false, id: "source", sinkClass: surviving, sinkExpr: `src:${index}:${surviving}`,
+            file: filePath, line: lineOf(decl), via: [`${clsName}.${info.name}`],
+            param: { arity: info.paramShapes.length, varargs: info.paramShapes.some(x => x.isParams) },
+          }));
+          for (const k of [...[clsName, ...supers].map(o => `${o}.${info.name}`), ...(nsOf ? [`${nsOf}.${clsName}.${info.name}`] : [])]) out.set(`src:${k}`, srcFacts);
+        }
         if (!info?.body || info.paramShapes.length === 0) continue;
         const facts: ParamSinkFact[] = [];
         const lm = [...localMethods.values()].find(m => m.decl === decl) ?? info;

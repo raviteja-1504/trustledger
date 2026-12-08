@@ -727,6 +727,15 @@ function makeTaintMaskPHP(ctx: EngineCtx): TaintMaskFnPHP {
         const m = localReturnMask(calleeKeysPHP(node, ctx), args, env);
         if (m) return m;
       }
+      // a function of an INCLUDED file that reads the request itself (computePhpFunctionSinkFacts publishes it as `src:<name>`)
+      if (!userCall && (fnNode?.type === "name" || fnNode?.type === "qualified_name") && ctx.crossFileFacts?.size) {
+        let m = 0;
+        for (const fact of ctx.crossFileFacts.get(`src:${fnNode.text.replace(/^.*\\/, "").toLowerCase()}`) ?? []) {
+          if (fact.index === -1) m |= fact.sinkClass;
+          else if (args[fact.index]) m |= taintMask(args[fact.index], env) & fact.sinkClass;
+        }
+        if (m) return m;
+      }
       // Curated string/array/JSON plumbing: the result carries its arguments' taint.
       if (fnName && PHP_PASSTHROUGH.has(fnName)) {
         const m = args.reduce((acc, a) => acc | taintMask(a, env), 0);
@@ -3641,6 +3650,16 @@ export function computePhpFunctionSinkFacts(
       // A method is listed even with no facts: callers then know `$x->m()` is user code, not a library call.
       if (method && !out.has(key)) out.set(key, []);
       const fn = extractFuncInfo(decl);
+      // What a function returns whatever it is passed (it reads $_GET / the request itself): published under its own
+      // `src:` key so an includer's call of it is a taint source (the fact map is the one cross-file channel).
+      const returns = key ? ctx.propagatingParams.get(key) : undefined;
+      if (returns && fn) {
+        // index -1: what it returns whatever it is passed; index i: the classes of argument i that survive to the return
+        out.set(`src:${key}`, [...returns].map(([index, surviving]) => ({
+          index, isRest: false, id: "source", sinkClass: surviving, sinkExpr: `src:${index}:${surviving}`,
+          file: filePath, line: decl.startPosition.row + 1, via: [fn.name],
+        })));
+      }
       if (!key || !fn?.body || fn.paramShapes.length === 0) continue;
       const baseline = new Set(run(fn.body, new Map()).map(f => `${f.id}:${f.line}`));
       const facts: ParamSinkFact[] = [];
