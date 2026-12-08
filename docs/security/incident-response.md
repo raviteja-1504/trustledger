@@ -83,7 +83,8 @@ Stop the damage first; the root-cause fix can come later. Common actions in this
 |---|---|---|
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project settings → API (roll the JWT secret) | Rolling the JWT secret signs **everyone** out. Necessary if this key leaked — it reads all customers' data. |
 | `GITHUB_APP_PRIVATE_KEY` | GitHub → App settings → Private keys (generate new, delete old) | None for users. Necessary if leaked — it can read every connected repository. |
-| `GITHUB_WEBHOOK_SECRET`, `BITBUCKET_WEBHOOK_SECRET`, `GITLAB_WEBHOOK_TOKEN`, `STRIPE_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET` | the provider's webhook settings, then Vercel | Webhooks fail until both sides match. |
+| `GITHUB_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET` | the provider's webhook settings, then Vercel | Webhooks fail until both sides match. |
+| An organisation's GitLab / Bitbucket webhook secret | Settings → Integrations → "New webhook secret", then the group's / workspace's webhook settings | That organisation's merge requests aren't scanned until both sides match. |
 | `QSTASH_*` signing keys, `QSTASH_TOKEN`, `UPSTASH_REDIS_*` | Upstash console | Queued scans may fail once and be retried. |
 | `INTERNAL_SECRET`, `CRON_SECRET`, `INTERNAL_CRON_KEY` | generate (`openssl rand -hex 32`), set in Vercel | None for users. |
 | `EXPORT_SIGNING_KEY` | generate, set in Vercel | Earlier signed exports can no longer be checked against the new key; keep the old key in the incident record. |

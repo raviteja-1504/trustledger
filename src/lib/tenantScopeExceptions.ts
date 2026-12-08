@@ -106,6 +106,9 @@ export const TENANT_SCOPE_EXCEPTIONS: TenantScopeException[] = [
   { file: "src/app/api/sso/domains/route.ts", table: "sso_domains", op: "select", keys: ["domain"], why: "uniqueness-check" },
   { file: "src/app/api/_middleware.ts", table: "api_keys", op: "select", keys: ["key_hash"], why: "credential-lookup" },
   { file: "src/lib/scimAuth.ts", table: "scim_tokens", op: "select", keys: ["token_hash"], why: "credential-lookup" },
+  // GitLab / Bitbucket webhook: the connections of the event's namespace, each tried against the request's secret --
+  // the org is the one whose own webhook secret verifies (lib/repoHostIntegrations.ts resolveWebhookOrg).
+  { file: "src/lib/repoHostIntegrations.ts", table: "org_integrations", op: "select", keys: ["provider"], why: "credential-lookup" },
   { file: "src/lib/scimAuth.ts", table: "scim_tokens", op: "update", keys: ["token_hash"], why: "credential-lookup" },
   { file: "src/app/api/_middleware.ts", table: "api_keys", op: "update", keys: ["key_hash"], why: "credential-lookup" },
   { file: "src/lib/attestation.ts", table: "scans", op: "update", keys: ["id"], why: "parent-verified" },

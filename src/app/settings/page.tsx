@@ -670,6 +670,9 @@ function IntegrationsTab({ policy, setPolicy }: {
       {/* Microsoft Teams */}
       <TeamsIntegration policy={policy} setPolicy={setPolicy} />
 
+      {/* GitLab / Bitbucket: shown only where this deployment accepts their events */}
+      <RepoHostIntegrations />
+
       {/* Jira */}
       <JiraIntegration />
 
@@ -2065,70 +2068,136 @@ function CustomRolesTab() {
   );
 }
 
-// ── GitLab Integration ────────────────────────────────────────────────────────
+// ── GitLab / Bitbucket ─────────────────────────────────────────────────────────
+// Each org connects its own namespace with its own token (lib/repoHostIntegrations.ts). TrustLedger generates the
+// webhook secret: it is shown once, on connect or rotate, to paste into GitLab / Bitbucket. The old GitLab card kept
+// the token in this browser and showed "✓" without anything reaching the server.
 
-function GitLabIntegration() {
+type RepoHostView = { provider: "gitlab" | "bitbucket"; connected: boolean; namespace?: string; username?: string; connected_by?: string | null };
+
+function RepoHostIntegrations() {
   const { profile } = useAuth();
-  const [token,      setToken]      = useState("");
-  const [saved,      setSaved]      = useState(false);
-  const [testOk,     setTestOk]     = useState<boolean|null>(null);
-  const [webhookUrl, setWebhookUrl] = useState("https://app.trustledger.dev/api/webhook/gitlab");
+  const [available, setAvailable] = useState<{ gitlab: boolean; bitbucket: boolean }>({ gitlab: false, bitbucket: false });
+  const [rows, setRows] = useState<RepoHostView[]>([]);
   useEffect(() => {
-    try { setToken(JSON.parse(localStorage.getItem("tl_gitlab_config") ?? "null")?.token ?? ""); } catch { /* */ }
-    setWebhookUrl(`${window.location.origin}/api/webhook/gitlab`);
-  }, []);
+    try { localStorage.removeItem("tl_gitlab_config"); } catch { /* no-op */ }
+    if (!profile?.org_id) return;
+    authedFetch<{ available?: { gitlab: boolean; bitbucket: boolean }; integrations?: RepoHostView[] }>("/api/integrations/repo-host/config")
+      .then(r => { setAvailable({ gitlab: !!r?.available?.gitlab, bitbucket: !!r?.available?.bitbucket }); setRows(Array.isArray(r?.integrations) ? r.integrations : []); })
+      .catch(() => {});
+  }, [profile?.org_id]);
+  return (
+    <>
+      {available.gitlab && <RepoHostCard provider="gitlab" current={rows.find(r => r.provider === "gitlab") ?? null} onChange={v => setRows(rs => [...rs.filter(r => r.provider !== "gitlab"), ...(v ? [v] : [])])} />}
+      {available.bitbucket && <RepoHostCard provider="bitbucket" current={rows.find(r => r.provider === "bitbucket") ?? null} onChange={v => setRows(rs => [...rs.filter(r => r.provider !== "bitbucket"), ...(v ? [v] : [])])} />}
+    </>
+  );
+}
 
-  async function save() {
-    localStorage.setItem("tl_gitlab_config", JSON.stringify({ token, connected: !!token }));
-    if (profile?.org_id) {
-      await authedFetch("/api/settings", { method:"PATCH", body: JSON.stringify({ gitlab_api_token: token }) }).catch(() => {});
-    }
-    setSaved(true); setTimeout(() => setSaved(false), 2500);
-  }
+function RepoHostCard({ provider, current, onChange }: { provider: "gitlab" | "bitbucket"; current: RepoHostView | null; onChange: (v: RepoHostView | null) => void }) {
+  const isGitLab = provider === "gitlab";
+  const name = isGitLab ? "GitLab" : "Bitbucket";
+  const [namespace, setNamespace] = useState("");
+  const [username,  setUsername]  = useState("");
+  const [token,     setToken]     = useState("");
+  const [secret,    setSecret]    = useState<string | null>(null);
+  const [err,       setErr]       = useState<string | null>(null);
+  const [busy,      setBusy]      = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState(`/api/webhook/${provider}`);
+  const connected = !!current?.connected;
 
-  async function test() {
-    if (!token) return;
+  useEffect(() => { setWebhookUrl(`${window.location.origin}/api/webhook/${provider}`); }, [provider]);
+  useEffect(() => { if (current) { setNamespace(current.namespace ?? ""); setUsername(current.username ?? ""); } }, [current]);
+
+  async function save(rotate = false) {
+    setErr(null); setBusy(true);
     try {
-      const res = await fetch("https://gitlab.com/api/v4/user", { headers: { "PRIVATE-TOKEN": token } });
-      setTestOk(res.ok);
-    } catch { setTestOk(false); }
+      const body = isGitLab
+        ? { provider, namespace: namespace.trim(), ...(token ? { api_token: token } : {}), ...(rotate ? { rotate_webhook_secret: true } : {}) }
+        : { provider, namespace: namespace.trim(), username: username.trim(), ...(token ? { app_password: token } : {}), ...(rotate ? { rotate_webhook_secret: true } : {}) };
+      const r = await authedFetch<{ integration: RepoHostView | null; webhook_secret?: string }>("/api/integrations/repo-host/config", { method: "PUT", body: JSON.stringify(body) });
+      onChange(r.integration);
+      if (r.webhook_secret) setSecret(r.webhook_secret);
+      setToken("");
+    } catch (e) { setErr(e instanceof Error ? e.message : "Couldn't save the connection."); }
+    setBusy(false);
+  }
+  async function disconnect() {
+    setErr(null);
+    try {
+      await authedFetch(`/api/integrations/repo-host/config?provider=${provider}`, { method: "DELETE" });
+      onChange(null); setNamespace(""); setUsername(""); setToken(""); setSecret(null);
+    } catch (e) { setErr(e instanceof Error ? e.message : "Couldn't disconnect."); }
   }
 
   return (
     <div className="section-card animate-fade-up overflow-hidden">
       <div className="p-5 flex items-start gap-4">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white"
-          style={{ background:"linear-gradient(135deg,#FC6D26,#E24329)" }}>
-          <svg width="18" height="18" viewBox="0 0 380 380" fill="white">
-            <path d="M282.83,170.73l-.27-.69L198.35,7.49a8.37,8.37,0,0,0-16.7,0L132.13,170l-.27.69a8.37,8.37,0,0,0,4.84,10.7l135.43,50.41a8.37,8.37,0,0,0,10.7-4.84Z"/>
-          </svg>
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white text-xs font-bold"
+          style={{ background: isGitLab ? "linear-gradient(135deg,#FC6D26,#E24329)" : "#0052CC" }}>
+          {isGitLab ? "GL" : "BB"}
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-bold text-gray-900">GitLab</p>
-            {token ? (
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full ring-1 ring-emerald-200">Configured</span>
-            ) : (
-              <span className="text-[11px] font-semibold text-gray-400 bg-gray-50 px-2 py-0.5 rounded-full ring-1 ring-gray-200">Not configured</span>
-            )}
+          <div className="flex items-center gap-2 mb-1">
+            <p className="text-sm font-bold text-gray-900">{name}</p>
+            <IntegrationStatus connected={connected} by={current?.connected_by} />
           </div>
-          <p className="text-xs text-gray-500 mt-1">Scan GitLab Merge Requests and post commit status checks.</p>
-          <div className="mt-3 space-y-2">
-            <div className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-100 flex items-center gap-2">
-              <code className="text-[10px] font-mono text-gray-700 flex-1 truncate select-all">{webhookUrl}</code>
-              <button onClick={() => navigator.clipboard.writeText(webhookUrl)} className="text-[10px] text-gray-400 hover:text-gray-600 shrink-0">Copy URL</button>
+          <p className="text-xs text-gray-500">
+            Scan {isGitLab ? "merge requests" : "pull requests"} in your {isGitLab ? "group" : "workspace"} and post a commit status. Uses your own
+            {isGitLab ? " access token (read_api, api for statuses)" : " username and app password (Pull requests: read, Repositories: read)"}, stored encrypted.
+          </p>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-semibold text-gray-500 mb-1">{isGitLab ? "Group or user" : "Workspace"}</label>
+              <input value={namespace} onChange={e => setNamespace(e.target.value)} placeholder={isGitLab ? "acme" : "acme-workspace"}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
             </div>
-            <div className="flex gap-2">
-              <input type="password" value={token} onChange={e => setToken(e.target.value)}
-                placeholder="glpat-xxxxxxxxxxxxxxxxxxxx"
-                className="flex-1 text-xs font-mono border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
-              <button onClick={test} disabled={!token} className="text-xs font-bold px-3 rounded-lg border border-gray-200 hover:border-indigo-300 text-gray-600 disabled:opacity-50">Test</button>
-              <button onClick={save} className={`px-4 text-sm font-bold rounded-lg transition-all ${saved?"bg-emerald-500 text-white":"bg-indigo-600 text-white hover:bg-indigo-700"}`}>
-                {saved ? "✓" : "Save"}
-              </button>
+            {!isGitLab && (
+              <div>
+                <label className="block text-[10px] font-semibold text-gray-500 mb-1">Bitbucket username</label>
+                <input value={username} onChange={e => setUsername(e.target.value)} placeholder="ci-bot"
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+              </div>
+            )}
+            <div>
+              <label className="block text-[10px] font-semibold text-gray-500 mb-1">{isGitLab ? "Access token" : "App password"}</label>
+              <input type="password" value={token} onChange={e => setToken(e.target.value)} autoComplete="off"
+                placeholder={connected ? "Stored — leave empty to keep it" : isGitLab ? "glpat-••••••••" : "••••••••"}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
             </div>
-            {testOk === true  && <p className="text-xs text-emerald-600 font-semibold">✓ Token valid — GitLab connected</p>}
-            {testOk === false && <p className="text-xs text-rose-600 font-semibold">✗ Invalid token</p>}
+          </div>
+
+          {connected && (
+            <div className="mt-3 bg-gray-50 rounded-lg px-3 py-2 border border-gray-100 text-[11px] text-gray-600 space-y-1">
+              <p>Webhook URL: <code className="font-mono select-all">{webhookUrl}</code></p>
+              <p>{isGitLab ? "Trigger: Merge request events. Secret token:" : "Triggers: Pull request created, updated. Secret:"} the webhook secret below (shown once).</p>
+            </div>
+          )}
+          {secret && (
+            <div role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+              <p className="text-[11px] font-semibold text-amber-800">Webhook secret — copy it now; it won&apos;t be shown again.</p>
+              <code className="block mt-1 text-xs font-mono text-gray-900 break-all select-all">{secret}</code>
+            </div>
+          )}
+          {err && <p role="alert" className="mt-3 text-xs font-semibold text-rose-700">{err}</p>}
+          <div className="mt-4 flex items-center gap-3 flex-wrap">
+            <button onClick={() => save()} disabled={busy || !namespace || (!isGitLab && !username) || (!connected && !token)}
+              className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg disabled:opacity-40 hover:bg-indigo-700 transition-colors">
+              {connected ? "Update" : `Connect ${name}`}
+            </button>
+            {connected && (
+              <>
+                <button onClick={() => save(true)} disabled={busy}
+                  className="px-4 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+                  New webhook secret
+                </button>
+                <button onClick={disconnect}
+                  className="px-4 py-2 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors">
+                  Disconnect
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

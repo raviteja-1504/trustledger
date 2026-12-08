@@ -154,9 +154,11 @@ src/
 - **Review policy and attestation** — server-enforced merge gate (CRITICAL / HIGH / MEDIUM), N distinct reviewers per
   risk level, optional ban on authors signing off their own PRs; immutable, Ed25519-signed sign-offs
 - **Compliance reports** — SOC 2, EU AI Act, PCI-DSS PDF reports
-- **GitHub** — PR check runs and comments. GitLab and Bitbucket receivers exist but are off unless enabled
-  (`ENABLE_GITLAB_WEBHOOK` / `ENABLE_BITBUCKET_WEBHOOK`) and do less than GitHub: they scan inline, without the queue,
-  triage suppressions, policy alerts or incidents
+- **GitHub** — PR check runs and comments. GitLab and Bitbucket receivers are off unless enabled
+  (`ENABLE_GITLAB_WEBHOOK` / `ENABLE_BITBUCKET_WEBHOOK`); each organisation then connects its own group/workspace and
+  token in Settings → Integrations and gets its own webhook secret. They apply the same triage, merge gate, SLA, alert
+  and incident rules as GitHub, but scan inside the webhook request (no queue, at most 50 files read) and post a commit
+  status rather than a check run or comment
 - **Ticket integrations** — each organisation connects its own Jira or Linear; tokens are stored encrypted
 - **SSO and SCIM 2.0** — Okta/Azure AD provisioning
 - **Stripe billing**, **rate limiting** (Upstash Redis)

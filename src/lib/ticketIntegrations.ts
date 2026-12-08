@@ -56,7 +56,8 @@ export function publicView(row: Pick<StoredIntegration, "provider" | "config" | 
 }
 
 export async function listIntegrations(db: Db, orgId: string): Promise<StoredIntegration[]> {
-  const { data } = await db.from("org_integrations").select("provider, config, secret, connected_by, updated_at").eq("org_id", orgId);
+  const { data } = await db.from("org_integrations").select("provider, config, secret, connected_by, updated_at")
+    .eq("org_id", orgId).in("provider", ["jira", "linear"]); // the table also holds GitLab / Bitbucket connections
   return (data ?? []) as StoredIntegration[];
 }
 
