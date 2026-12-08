@@ -140,7 +140,7 @@ jest.mock("@/lib/autoIncidents",       () => ({ syncAutoIncidents: async () => {
 jest.mock("@/lib/outboundWebhook",     () => ({ fireOrgWebhooks: async () => {} }));
 jest.mock("@/lib/attestationSigning",  () => ({ ensureSigningKey: async () => null, verifyAttestation: async () => ({ result: "no_signature" }), validatePayloadSchema: () => false, checkPayloadDbBinding: () => "ok" }));
 jest.mock("@/lib/repoViolations",      () => ({ hasOpenRepoViolations: async () => false }));
-jest.mock("@/lib/mergeGate",           () => ({ blockingRisks: () => ["CRITICAL","HIGH"], countOpenBlocking: async () => 0, loadGate: async () => ({ block_on_critical: true, block_on_high: true }) }));
+jest.mock("@/lib/mergeGate",           () => ({ requiredSignoffs: () => 1, blocksMerge: (r: string) => ["CRITICAL","HIGH"].includes(r), blockingRisks: () => ["CRITICAL","HIGH"], countOpenBlocking: async () => 0, loadGate: async () => ({ block_on_critical: true, block_on_high: true }) }));
 jest.mock("@/lib/permissions",         () => ({
   attestPermissionFor: (r: string) => r === "CRITICAL" ? "can_attest_critical" : "can_attest_high",
   canAttestAny: () => true,

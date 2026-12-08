@@ -126,7 +126,10 @@ export function describeAuditRow(row: AuditRow): AuditView {
       break;
     }
     case "attestation":
-      title = `${file ? short(file) : "A file"} signed off${row.actor_email ? ` by ${row.actor_email}` : ""}`;
+      // an approval toward a multi-reviewer quorum (lib/attestation.ts), not yet the sign-off
+      title = p.approval === true
+        ? `${file ? short(file) : "A file"} approved${row.actor_email ? ` by ${row.actor_email}` : ""} (${num(p.approvals) ?? "?"} of ${num(p.required) ?? "?"} reviewers)`
+        : `${file ? short(file) : "A file"} signed off${row.actor_email ? ` by ${row.actor_email}` : ""}`;
       add("File", file); add("Repository", repo); add("Pull request", pr ? `#${pr}` : null); add("Risk", str(p.risk_score)); add("Record hash", str(p.payload_hash)?.slice(0, 16));
       if (scanId) link = { href: `/pr/${scanId}`, label: "Open scan" };
       break;

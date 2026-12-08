@@ -387,6 +387,34 @@ interface RecentScan {
 
 export default function ViolationsView() {
   const { success, info, error: toastError } = useToastHelpers();
+
+  // The org's own ticket tracker (Settings → Integrations), if one is connected: violations can be sent to it.
+  const [tracker, setTracker] = useState<"jira" | "linear" | null>(null);
+  const [tickets, setTickets] = useState<Record<string, { key: string; url: string }>>({});
+  const [ticketBusy, setTicketBusy] = useState<string | null>(null);
+  useEffect(() => {
+    if (isSeedMode()) return;
+    authedFetch<{ integrations: { provider: "jira" | "linear"; connected: boolean }[] }>("/api/integrations/ticket/config")
+      .then(r => setTracker((Array.isArray(r?.integrations) ? r.integrations : []).find(i => i.connected)?.provider ?? null))
+      .catch(() => {});
+  }, []);
+  async function createTicketFor(v: Violation) {
+    if (!tracker || ticketBusy) return;
+    setTicketBusy(v.id);
+    try {
+      const priority = v.severity === "CRITICAL" ? "highest" : v.severity === "HIGH" ? "high" : "medium";
+      const r = await authedFetch<{ ticket_key: string; ticket_url: string }>("/api/integrations/ticket", { method: "POST", body: JSON.stringify({
+        provider: tracker, title: `[TrustLedger] ${v.title}${v.file ? ` — ${v.file.split("/").pop()}` : ""}`.slice(0, 255),
+        description: v.description, priority, violation_id: v.id, scan_id: v.scan_id, file_path: v.file, repo: v.repo, risk_score: v.severity,
+      }) });
+      setTickets(t => ({ ...t, [v.id]: { key: r.ticket_key, url: r.ticket_url } }));
+      success("Ticket created", `${r.ticket_key} in ${tracker === "jira" ? "Jira" : "Linear"}.`);
+    } catch (e) {
+      toastError("Couldn't create the ticket", e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setTicketBusy(null);
+    }
+  }
   const { profile } = useAuth();
   const { canAttestRisk } = useRole();
   const [data,         setData]         = useState<DashboardData | null>(null);
@@ -1109,6 +1137,16 @@ export default function ViolationsView() {
                       </svg>
                       {isEscalated ? "Escalated" : "Escalate"}
                     </button>
+                    {tracker && (tickets[v.id]
+                      ? <a href={tickets[v.id].url} target="_blank" rel="noopener noreferrer"
+                          className="text-[11px] font-bold px-3 py-1.5 rounded-lg whitespace-nowrap text-emerald-700 bg-emerald-50 border border-emerald-200 text-center">
+                          {tickets[v.id].key} ↗
+                        </a>
+                      : <button onClick={() => createTicketFor(v)} disabled={ticketBusy === v.id}
+                          aria-label={`Create a ${tracker === "jira" ? "Jira" : "Linear"} ticket for this violation`}
+                          className="text-[11px] font-bold px-3 py-1.5 rounded-lg whitespace-nowrap text-gray-600 bg-gray-50 border border-gray-200 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50 transition-colors">
+                          {ticketBusy === v.id ? "Creating…" : "Create ticket"}
+                        </button>)}
                     {v.status !== "resolved" && v.scan_id && v.file && (
                       // The way to clear a file: a signed review on its PR, which also unblocks the merge.
                       <Link href={fileReviewHref(v.scan_id, v.file, canAttestRisk(v.severity))}

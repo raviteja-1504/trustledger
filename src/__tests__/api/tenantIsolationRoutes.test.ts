@@ -16,6 +16,9 @@ jest.mock("@/lib/cache", () => ({
   cacheKeys: { dashboard: () => "d", violations: () => "v" }, TTL: {},
 }));
 jest.mock("@/lib/rateLimit", () => ({ checkRateLimit: async () => ({ success: true, headers: {} }) }));
+// the org's tracker is called through the SSRF-safe client; the test answers for Linear
+const trackerFetch = jest.fn();
+jest.mock("@/lib/safeFetch", () => ({ safeFetch: (...a: unknown[]) => trackerFetch(...a) }));
 jest.mock("@/app/api/_middleware", () => ({
   ...jest.requireActual("@/app/api/_middleware"),
   verifyApiKey: async () => ({ org_id: "org-1", user_id: "u-admin", actor_email: "admin@org1.test", role: "admin" }),
@@ -25,6 +28,7 @@ import { POST as settingsPOST } from "@/app/api/settings/route";
 import { PATCH as teamPATCH } from "@/app/api/team/route";
 import { PATCH as violationsPATCH } from "@/app/api/violations/route";
 import { POST as ticketPOST } from "@/app/api/integrations/ticket/route";
+import { sealSecret } from "@/lib/secretBox";
 
 const rows = (t: string) => (db.client.from(t) as unknown as { rows: Record<string, unknown>[] }).rows;
 const req = (url: string, method: string, body: unknown) =>
@@ -90,18 +94,37 @@ describe("request-body record ids stay inside the caller's org", () => {
   });
 
   describe("integrations/ticket", () => {
-    const realFetch = global.fetch;
+    // Each org's own tracker (lib/ticketIntegrations.ts): org-1 has connected Linear; org-2 has not.
     beforeEach(() => {
-      process.env.LINEAR_API_KEY = "lin-test";
-      process.env.LINEAR_TEAM_ID = "team-1";
-      global.fetch = jest.fn(async () => new Response(JSON.stringify({
+      process.env.DATA_ENCRYPTION_KEY = "b".repeat(64);
+      rows("org_integrations").push({
+        org_id: "org-1", provider: "linear", config: { team_id: "11111111-2222-3333-4444-555555555555" },
+        secret: sealSecret("lin-org1"), connected_by: "admin@org1.test", updated_at: "2026-12-08T00:00:00Z",
+      });
+      trackerFetch.mockImplementation(async () => new Response(JSON.stringify({
         data: { issueCreate: { success: true, issue: { id: "iss-1", identifier: "TL-1", url: "https://linear.app/tl/issue/TL-1" } } },
-      }))) as unknown as typeof fetch;
+      })));
     });
-    afterEach(() => {
-      global.fetch = realFetch;
-      delete process.env.LINEAR_API_KEY;
-      delete process.env.LINEAR_TEAM_ID;
+    afterEach(() => { delete process.env.DATA_ENCRYPTION_KEY; trackerFetch.mockReset(); });
+
+    it("uses the caller's own org's token, never a platform-wide one", async () => {
+      process.env.LINEAR_API_KEY = "platform-wide";
+      try {
+        const res = await ticketPOST(req("/api/integrations/ticket", "POST", { provider: "linear", title: "t", description: "d" }));
+        expect(res.status).toBe(200);
+        expect(trackerFetch.mock.calls[0][1].headers.Authorization).toBe("lin-org1");
+      } finally { delete process.env.LINEAR_API_KEY; }
+    });
+
+    it("an org that has not connected a tracker gets a clear error and nothing is sent", async () => {
+      rows("org_integrations").splice(0);
+      process.env.LINEAR_API_KEY = "platform-wide";
+      try {
+        const res = await ticketPOST(req("/api/integrations/ticket", "POST", { provider: "linear", title: "t", description: "d" }));
+        expect(res.status).toBe(422);
+        expect((await res.json()).error).toBe("not_connected");
+        expect(trackerFetch).not.toHaveBeenCalled();
+      } finally { delete process.env.LINEAR_API_KEY; }
     });
 
     it("records the ticket on the caller's own violation", async () => {

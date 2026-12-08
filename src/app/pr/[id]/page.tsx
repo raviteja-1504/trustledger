@@ -1384,7 +1384,7 @@ function PRDetailContent() {
       return false;
     }
     try {
-      await authedFetch("/api/attest", {
+      const res = await authedFetch<{ pending?: boolean; approvals?: number; required?: number }>("/api/attest", {
         method: "POST",
         body:   JSON.stringify({
           scan_id:         scan.scan_id,
@@ -1393,11 +1393,21 @@ function PRDetailContent() {
           reviewer_github: github || undefined,
         }),
       });
+      // The org needs more reviewers for this file: this approval counts, but the file is not signed off yet.
+      if (res?.pending) {
+        setAttestedSet(s => { const n = new Set(s); n.delete(path); return n; });
+        const left = (res.required ?? 2) - (res.approvals ?? 1);
+        setAttestError(`Approval recorded (${res.approvals} of ${res.required} reviewers). ${path.split("/").pop()} is signed off once ${left} more ${left === 1 ? "reviewer approves" : "reviewers approve"}.`);
+        return false;
+      }
       return true;
     } catch (e) {
       if ((e as { status?: number }).status === 403) {
         setAttestedSet(s => { const n = new Set(s); n.delete(path); return n; });
-        setAttestError("Your role can't attest this file's risk level — ask a security reviewer or admin to sign it off.");
+        const code = (e as { code?: string }).code;
+        setAttestError(code === "self_attestation_not_allowed" || code === "reviewer_unverified"
+          ? (e as Error).message
+          : "Your role can't attest this file's risk level — ask a security reviewer or admin to sign it off.");
         return false;
       }
       // Save to retry queue — will be flushed on next load
@@ -1436,7 +1446,9 @@ function PRDetailContent() {
         authedFetch("/api/attest", {
           method: "POST",
           body: JSON.stringify({ scan_id: q.scan_id, file_path: q.file_path, reviewer_email: q.reviewer_email, reviewer_github: q.reviewer_github }),
-        }).then(() => {
+        }).then((r) => {
+          // An approval toward a multi-reviewer quorum: recorded on the server, but the file is not signed off yet.
+          const pending = !!(r as { pending?: boolean } | null)?.pending;
           // Success — remove just this entry from the queue now, and mark it
           // resolved both in this page's own state and in the cross-page
           // localStorage override.
@@ -1446,6 +1458,7 @@ function PRDetailContent() {
               current.filter(c => !(c.scan_id === q.scan_id && c.file_path === q.file_path)),
             ));
           } catch {}
+          if (pending) return;
           setAttestedSet(s => { const n = new Set(s); n.add(q.file_path); return n; });
           resolveOneFile(q.file_path);
           window.dispatchEvent(new Event("tl:badge"));

@@ -11,7 +11,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { cacheDel, cacheKeys } from "@/lib/cache";
 import { getInstallationToken, updateCheckRun } from "@/lib/github";
 import { hasOpenRepoViolations } from "@/lib/repoViolations";
-import { blockingRisks, countOpenBlocking, loadGate } from "@/lib/mergeGate";
+import { blockingRisks, blocksMerge, countOpenBlocking, loadGate, requiredSignoffs } from "@/lib/mergeGate";
 import { syncAutoIncidents } from "@/lib/autoIncidents";
 import { attestPermissionFor, type Permissions } from "@/lib/permissions";
 import {
@@ -38,7 +38,14 @@ export interface AttestParams {
 }
 
 export type AttestOutcome =
-  | { ok: true; attestation_id: string; payload_hash: string; attested_at: string; signed?: boolean }
+  | { ok: true; pending?: false; attestation_id: string; payload_hash: string; attested_at: string; signed?: boolean }
+  /** The org needs more distinct reviewers for this file: this sign-off is recorded as an approval; the file is not yet signed off. */
+  | { ok: true; pending: true; approvals: number; required: number }
+  /** The org does not let a PR's author sign off its files (allow_self_attestation off). */
+  | { ok: false; reason: "self_attestation" }
+  /** The org's policy needs to know who the reviewer is (more than one sign-off, or no self sign-off), and this caller is not
+   *  a signed-in member with a linked GitHub login -- an API key can type any name. */
+  | { ok: false; reason: "reviewer_unverified"; detail: string }
   | { ok: false; reason: "scan_not_found" | "insert_failed"; detail?: unknown }
   /** The sign-off row exists (attestations are immutable) but its audit entry could not be written, so nothing that depends on it
    *  (resolved violations, an unblocked merge) was done, and the request is reported as failed. Repeating it completes the job. */
@@ -116,9 +123,9 @@ export async function performAttestation(db: Db, params: AttestParams, opts: { d
   // indicators for the findings digest), an existing sign-off, the org's merge gate, and
   // the platform signing key (null when ATTESTATION_SIGNING_KEY env var is unset).
   const [{ data: scan }, { data: file }, { data: existing }, gate, signingKey] = await Promise.all([
-    db.from("scans").select("id, repo_full_name, overall_risk, commit_sha, check_run_id, installation_id").eq("id", scan_id).eq("org_id", org_id).single(),
+    db.from("scans").select("id, repo_full_name, overall_risk, commit_sha, check_run_id, installation_id, pr_author").eq("id", scan_id).eq("org_id", org_id).single(),
     db.from("scan_files").select("risk_score, content_hash, indicators").eq("scan_id", scan_id).eq("file_path", file_path).single(),
-    db.from("attestations").select("id, created_at").eq("scan_id", scan_id).eq("file_path", file_path).maybeSingle(),
+    db.from("attestations").select("id, created_at").eq("scan_id", scan_id).eq("file_path", file_path).order("created_at", { ascending: true }).limit(1).maybeSingle(),
     loadGate(db, org_id),
     ensureSigningKey(db),
   ]);
@@ -129,6 +136,50 @@ export async function performAttestation(db: Db, params: AttestParams, opts: { d
   // but not CRITICAL ones. A file with no row is treated as lower-risk (UNKNOWN), as it is recorded below.
   const risk = (file?.risk_score as string | undefined) ?? "UNKNOWN";
   if (!permissions[attestPermissionFor(risk)]) return { ok: false, reason: "forbidden", risk_score: risk };
+
+  // The org's review rules (lib/mergeGate.ts): how many distinct reviewers this file needs, and whether the PR's author
+  // may be one of them. A file already signed off is left as it is (the request is a repeat).
+  const required = requiredSignoffs(risk, gate);
+  const noSelf = gate.allow_self_attestation === false && blocksMerge(risk, gate);
+  let approvers: string[] | null = null;
+  if (!existing && (required > 1 || noSelf)) {
+    // Counting people or comparing with the author needs to know who this is: a member signed in (or matched by Slack),
+    // never a name typed into an API call.
+    if (!user_id) return { ok: false, reason: "reviewer_unverified", detail: "This organisation's review policy needs a signed-in reviewer for this file." };
+    if (noSelf) {
+      const { data: member } = await db.from("org_members").select("github_login")
+        .eq("org_id", org_id).eq("user_id", user_id).maybeSingle() as { data: { github_login?: string | null } | null };
+      const login = member?.github_login?.trim().toLowerCase() || null;
+      const author = (scan as { pr_author?: string | null }).pr_author?.trim().toLowerCase() || null;
+      if (author && !login) return { ok: false, reason: "reviewer_unverified", detail: "Link your GitHub account in your profile: this organisation does not let a pull request's author sign off its files, so TrustLedger must know who you are on GitHub." };
+      if (author && login === author) return { ok: false, reason: "self_attestation" };
+    }
+    if (required > 1) {
+      const { data: prior } = await db.from("attestation_approvals").select("reviewer_email")
+        .eq("org_id", org_id).eq("scan_id", scan_id).eq("file_path", file_path);
+      const me = reviewer_email.trim().toLowerCase();
+      const others = [...new Set(((prior ?? []) as { reviewer_email: string }[]).map(a => a.reviewer_email.trim().toLowerCase()))].filter(e => e !== me);
+      if (others.length + 1 < required) {
+        const { error: apprErr } = await db.from("attestation_approvals").insert({
+          org_id, scan_id, file_path, reviewer_id: user_id, reviewer_email, reviewer_github: reviewer_github ?? null,
+        });
+        // 23505: this reviewer already approved (a repeat) -- the approval stays one row; its audit entry is written again,
+        // as for a repeated attestation, so a repeat completes one whose audit write failed.
+        if (apprErr && apprErr.code !== "23505") return { ok: false, reason: "insert_failed", detail: apprErr };
+        try {
+          await writeAuditLog(db, {
+            org_id, event_type: "attestation", actor_id: user_id, actor_email: reviewer_email,
+            resource_type: "attestation", resource_id: `${scan_id}:${file_path}`,
+            payload: { scan_id, file_path, repo: scan.repo_full_name, risk_score: risk, approval: true, approvals: others.length + 1, required },
+          }, { strict: true });
+        } catch {
+          return { ok: false, reason: "audit_unavailable" };
+        }
+        return { ok: true, pending: true, approvals: others.length + 1, required };
+      }
+      approvers = [...others, me];
+    }
+  }
 
   const payloadHash = buildAttestationHash(scan_id, file_path, reviewer_email, now);
 
@@ -159,6 +210,7 @@ export async function performAttestation(db: Db, params: AttestParams, opts: { d
       policy_version:  buildPolicyVersion(gate),
       timestamp:       now,
       key_id:          signingKey.id,
+      ...(approvers ? { approvers } : {}),
     };
     signature    = signCanonicalPayload(payload, signingKey.privateKeyPem);
     payloadJson  = payload;
@@ -212,6 +264,7 @@ export async function performAttestation(db: Db, params: AttestParams, opts: { d
         repo:         scan.repo_full_name,
         risk_score:   file?.risk_score ?? "UNKNOWN",
         payload_hash: payloadHash,
+        ...(approvers ? { approvers } : {}),
       },
     }, { strict: true });
   } catch {

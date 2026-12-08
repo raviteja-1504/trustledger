@@ -31,6 +31,7 @@ import { blocksMerge, loadGate } from "@/lib/mergeGate";
 import { reportServerError } from "@/lib/serverErrors";
 import { coverageFailure, scanCoverage } from "@/lib/scanCoverage";
 import { CAPS } from "@/lib/limits";
+import { checkScanAllowed } from "@/lib/planGate";
 
 const MAX_WEBHOOK_BODY_BYTES = 10 * 1024 * 1024;
 
@@ -93,7 +94,7 @@ async function postGitLabStatus(
   token: string,
   projectId: string | number,
   sha: string,
-  state: "pending" | "running" | "success" | "failed",
+  state: "pending" | "running" | "success" | "failed" | "canceled",
   description: string,
   targetUrl?: string,
 ) {
@@ -138,8 +139,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "rate_limit_exceeded" }, { status: 429, headers: rl.headers });
   }
 
-  // Only handle MR events
-  if (!event.toLowerCase().includes("merge_request")) {
+  // Only handle MR events. GitLab names them "Merge Request Hook" (header) / object_kind "merge_request" (body): the old
+  // test, header-contains "merge_request", matched neither spelling, so every real merge request was skipped.
+  const isMergeRequest = /^merge request hook$/i.test(event.trim()) || payload.object_kind === "merge_request";
+  if (!isMergeRequest) {
     return NextResponse.json({ ok: true, skipped: true, event });
   }
 
@@ -166,11 +169,20 @@ export async function POST(req: NextRequest) {
   const orgId  = orgRecord?.id ?? null;
   const apiUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://app.trustledger.dev";
 
-  let gitlabToken: string | null = null;
-  if (orgId) {
-    gitlabToken = await getGitLabToken(db, orgId);
-  } else {
-    gitlabToken = process.env.GITLAB_API_TOKEN ?? null;
+  // A namespace no TrustLedger organisation has claimed gets no scan and no status (as on GitHub): there is no org to
+  // save the result to or count the scan against, and TrustLedger must not post on a stranger's merge requests. It used
+  // to fall back to the platform's own GITLAB_API_TOKEN and scan anyway.
+  if (!orgId) return NextResponse.json({ ok: true, skipped: true, reason: "namespace_not_linked" });
+
+  const gitlabToken: string | null = await getGitLabToken(db, orgId);
+
+  // Plan limit (scans a month, repositories), as for GitHub pull requests: over it, nothing is scanned and the status says why.
+  const verdict = await checkScanAllowed(db, orgId, repoPath);
+  if (!verdict.allowed) {
+    if (gitlabToken && headSha) {
+      try { await postGitLabStatus(gitlabToken, projectId, headSha, "canceled", `TrustLedger: ${verdict.title}`); } catch { /* courtesy only */ }
+    }
+    return NextResponse.json({ ok: true, skipped: true, reason: `plan_limit_${verdict.reason}` });
   }
 
   // Post "running" status immediately

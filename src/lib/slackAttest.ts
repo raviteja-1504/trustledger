@@ -69,7 +69,15 @@ export async function handleAttest(
     if (result.reason === "forbidden") return slackError(`Your role can't attest ${result.risk_score} files.`);
     if (result.reason === "scan_not_found") return slackError("Scan not found — check the scan_id and try again.");
     if (result.reason === "audit_unavailable") return slackError("That attestation could not be recorded in the audit log, so it was not applied. Please try again.");
+    if (result.reason === "self_attestation") return slackError("This organisation doesn't let a pull request's author sign off its files. Ask another reviewer.");
+    if (result.reason === "reviewer_unverified") return slackError(result.detail);
     return slackError("Couldn't record that attestation. Please try again or use the dashboard.");
+  }
+
+  if (result.pending) {
+    return slackBlocks([
+      { type: "section", text: { type: "mrkdwn", text: `☑️ Approval recorded for \`${filePath}\` as *${email}* — ${result.approvals} of ${result.required} reviewers. The file is signed off once ${result.required - result.approvals} more ${result.required - result.approvals === 1 ? "reviewer approves" : "reviewers approve"}.` } },
+    ]);
   }
 
   return slackBlocks([

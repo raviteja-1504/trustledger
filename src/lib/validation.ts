@@ -119,6 +119,15 @@ export const OrgSettingsSchema = z.object({
   block_on_critical:     z.boolean().optional(),
   block_on_high:         z.boolean().optional(),
   require_two_reviewers: z.boolean().optional(),
+  // review policy enforced on the server (lib/mergeGate.ts, lib/attestation.ts)
+  block_on_medium:        z.boolean().optional(),
+  signoffs_critical:      z.number().int().min(1).max(3).optional(),
+  signoffs_high:          z.number().int().min(1).max(3).optional(),
+  signoffs_medium:        z.number().int().min(1).max(3).optional(),
+  allow_self_attestation: z.boolean().optional(),
+  pci_applicable:        z.boolean().optional(),
+  slack_webhook:         z.string().max(500).optional(),
+  teams_webhook:         z.string().max(500).optional(),
 });
 
 export const CreateIncidentSchema = z.object({

@@ -61,6 +61,9 @@ export interface CanonicalAttestationPayload {
   timestamp:       string;
   /** A.11 — UUID of the signing_keys row used. */
   key_id:          string;
+  /** A.12 (optional, additive) — every reviewer whose sign-off the org's quorum counted, the signer included, when the
+   *  policy required more than one. Absent on single-reviewer sign-offs and on every record from before it existed. */
+  approvers?:      string[];
 }
 
 // ── Pure cryptographic helpers ────────────────────────────────────────────────
@@ -232,7 +235,8 @@ export function validatePayloadSchema(p: unknown): p is CanonicalAttestationPayl
     o.decision === "attested" &&
     typeof o.policy_version  === "string" && o.policy_version.length > 0 &&
     typeof o.timestamp       === "string" && o.timestamp.length > 0 &&
-    typeof o.key_id          === "string" && o.key_id.length > 0
+    typeof o.key_id          === "string" && o.key_id.length > 0 &&
+    (o.approvers === undefined || (Array.isArray(o.approvers) && o.approvers.every(x => typeof x === "string" && x.length > 0)))
   );
 }
 

@@ -24,6 +24,7 @@ import { isScannablePath } from "@/lib/scannableFiles";
 import crypto from "crypto";
 import { logger } from "@/lib/logger";
 import { blocksMerge, loadGate } from "@/lib/mergeGate";
+import { checkScanAllowed } from "@/lib/planGate";
 import { reportServerError } from "@/lib/serverErrors";
 import { coverageFailure, scanCoverage } from "@/lib/scanCoverage";
 import { CAPS } from "@/lib/limits";
@@ -175,12 +176,19 @@ export async function POST(req: NextRequest) {
   const orgId  = orgRecord?.id ?? null;
   const apiUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://app.trustledger.dev";
 
-  let bbToken: string | null = null;
-  if (orgId) {
-    const tokenInfo = await getBitbucketToken(orgId);
-    bbToken = tokenInfo?.token ?? null;
-  } else {
-    bbToken = process.env.BITBUCKET_APP_PASSWORD ?? null;
+  // A workspace no TrustLedger organisation has claimed gets no scan and no status (as on GitHub); it used to fall back
+  // to the platform's own BITBUCKET_APP_PASSWORD and scan a stranger's pull request.
+  if (!orgId) return NextResponse.json({ ok: true, skipped: true, reason: "workspace_not_linked" });
+
+  const bbToken: string | null = (await getBitbucketToken(orgId))?.token ?? null;
+
+  // Plan limit (scans a month, repositories), as for GitHub pull requests.
+  const verdict = await checkScanAllowed(db, orgId, repoFull);
+  if (!verdict.allowed) {
+    if (bbToken) {
+      try { await postBitbucketBuildStatus(bbToken, workspace, repoSlug, headSha, "FAILED", `TrustLedger: ${verdict.title}`); } catch { /* courtesy only */ }
+    }
+    return NextResponse.json({ ok: true, skipped: true, reason: `plan_limit_${verdict.reason}` });
   }
 
   if (bbToken && headSha) {

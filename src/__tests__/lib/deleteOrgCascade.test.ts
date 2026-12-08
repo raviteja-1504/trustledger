@@ -11,8 +11,12 @@ import path from "path";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { orgTables } = require("../../../scripts/tenantScopeAudit.cjs") as { orgTables: () => Set<string> };
 
-const MIGRATION = path.join(__dirname, "../../../supabase/migrations/20261127_delete_org_cascade.sql");
-const sql = fs.readFileSync(MIGRATION, "utf8");
+// The function as the database ends up with it: the LAST migration (in the order scripts/migrate.ts runs them) that
+// defines it. A table added to an older file would never reach a database that already ran that file.
+const DIR = path.join(__dirname, "../../../supabase/migrations");
+const MIGRATION = fs.readdirSync(DIR).filter(f => f.endsWith(".sql")).sort()
+  .filter(f => /CREATE OR REPLACE FUNCTION delete_org_cascade\b/.test(fs.readFileSync(path.join(DIR, f), "utf8"))).pop()!;
+const sql = fs.readFileSync(path.join(DIR, MIGRATION), "utf8");
 
 /** Immutable evidence, retained on purpose (see the policy comment in the migration). */
 const RETAINED = new Set(["audit_log", "attestations", "audit_checkpoints", "signing_keys", "org_deletion_requests"]);

@@ -13,7 +13,7 @@
  * Pure: the scan worker loads the inputs and inserts the rows.
  */
 
-export type BlockingRisk = "CRITICAL" | "HIGH";
+export type BlockingRisk = "CRITICAL" | "HIGH" | "MEDIUM";
 
 export interface InheritedFile {
   file_path: string;
@@ -37,14 +37,16 @@ export function inheritedViolations(
   priorDeadlines: ReadonlyMap<string, string>,
   /** The deadline for a file that had no violation before. */
   defaultDeadline: string,
+  /** The org's merge gate also blocks MEDIUM files (organizations.block_on_medium): they are violations too. */
+  includeMedium = false,
 ): InheritedViolation[] {
   const out: InheritedViolation[] = [];
   for (const f of files) {
     if (attested.has(f.file_path)) continue;
     const risk = riskAfterTriage(f);
-    if (risk !== "CRITICAL" && risk !== "HIGH") continue;
+    if (risk !== "CRITICAL" && risk !== "HIGH" && !(includeMedium && risk === "MEDIUM")) continue;
     // the violation row keeps the file's stored risk, like the re-analysed files' rows do
-    const stored: BlockingRisk = f.risk_score === "CRITICAL" ? "CRITICAL" : "HIGH";
+    const stored: BlockingRisk = f.risk_score === "CRITICAL" ? "CRITICAL" : f.risk_score === "MEDIUM" && includeMedium ? "MEDIUM" : "HIGH";
     out.push({ file_path: f.file_path, risk_score: stored, sla_deadline: priorDeadlines.get(f.file_path) ?? defaultDeadline });
   }
   return out;

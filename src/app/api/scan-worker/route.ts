@@ -672,15 +672,17 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
         // Merge gating counts only findings not under an active triage decision (accepted risk / false
         // positive -- findingLifecycle.ts): a file whose HIGH/CRITICAL findings were all accepted no longer
         // raises a violation. The stored scan_files keep every finding either way.
+        // MEDIUM files are violations too while the org's gate blocks them (organizations.block_on_medium, lib/mergeGate.ts).
+        const blockMedium = (await loadGate(db, orgId)).block_on_medium === true;
         const violationFiles = result.files.filter(f => {
           const risk = triage.size ? calculateRisk(unsuppressed(f.indicators, triage), f.ai_percentage) : f.risk_score;
-          return risk === "CRITICAL" || risk === "HIGH";
+          return risk === "CRITICAL" || risk === "HIGH" || (blockMedium && risk === "MEDIUM");
         });
         // A delta scan inherits the PR's unchanged files; an unattested HIGH/CRITICAL one still blocks the merge
         // (lib/inheritedViolations.ts) -- otherwise pushing any unrelated change turned the check green.
         const slaH = overallRisk === "CRITICAL" ? 24 : 48;
         const defaultDeadline = new Date(Date.now() + slaH * 3600_000).toISOString();
-        const inheritedCandidates = inheritedFiles.filter(f => !inheritedAttested.has(f.file_path) && (f.risk_score === "CRITICAL" || f.risk_score === "HIGH"));
+        const inheritedCandidates = inheritedFiles.filter(f => !inheritedAttested.has(f.file_path) && (f.risk_score === "CRITICAL" || f.risk_score === "HIGH" || (blockMedium && f.risk_score === "MEDIUM")));
         const priorDeadlines = new Map<string, string>();
         if (prevScan && inheritedCandidates.length > 0) {
           const { data: priorViolations } = await db
@@ -699,7 +701,7 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
             const indicators = Array.isArray(stored?.indicators) ? stored!.indicators as Parameters<typeof calculateRisk>[0] : [];
             return triage.size ? calculateRisk(unsuppressed(indicators, triage), stored?.ai_percentage ?? 0) : f.risk_score;
           },
-          priorDeadlines, defaultDeadline,
+          priorDeadlines, defaultDeadline, blockMedium,
         );
         // A file still waiting for review from an earlier scan of this PR keeps its deadline: a rescan or a new
         // push must not restart the clock (it used to, so a rescan postponed every overdue CRITICAL file's incident).

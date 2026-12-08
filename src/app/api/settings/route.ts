@@ -7,6 +7,7 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { safeError } from "@/lib/errors";
 import { ASSIGNABLE_ROLES, isAssignableRole } from "@/lib/memberRoles";
 import { checkGrantable } from "@/lib/permissionResolver";
+import { OrgSettingsSchema } from "@/lib/validation";
 
 // â”€â”€ GET org settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -16,11 +17,16 @@ export async function GET(req: NextRequest) {
 
   const db = createServiceClient();
 
-  const { data: org } = await db
+  const BASE_COLUMNS = "id, slug, name, github_org, plan, ai_threshold, attest_sla_hours, block_on_critical, block_on_high, require_two_reviewers, pci_applicable, slack_webhook, teams_webhook, created_at";
+  // The review-policy columns (migration 20261208_policy_enforcement); a database without them still answers.
+  let { data: org, error: orgErr } = await db
     .from("organizations")
-    .select("id, slug, name, github_org, plan, ai_threshold, attest_sla_hours, block_on_critical, block_on_high, require_two_reviewers, pci_applicable, slack_webhook, teams_webhook, created_at")
+    .select(`${BASE_COLUMNS}, block_on_medium, signoffs_critical, signoffs_high, signoffs_medium, allow_self_attestation`)
     .eq("id", org_id)
-    .single() as { data: Record<string, unknown> | null };
+    .single() as { data: Record<string, unknown> | null; error: unknown };
+  if (orgErr && !org) {
+    ({ data: org } = await db.from("organizations").select(BASE_COLUMNS).eq("id", org_id).single() as { data: Record<string, unknown> | null; error: unknown });
+  }
 
   if (!org) return NextResponse.json({ error: "org_not_found" }, { status: 404 });
 
@@ -60,25 +66,12 @@ export async function PATCH(req: NextRequest) {
   if (roleErr) return NextResponse.json({ error: roleErr }, { status: 403 });
   const { org_id, user_id, actor_email } = auth;
 
-  const body = await req.json() as {
-    name?:                   string;
-    github_org?:             string;
-    ai_threshold?:           number;
-    attest_sla_hours?:       number;
-    block_on_critical?:      boolean;
-    block_on_high?:          boolean;
-    require_two_reviewers?:  boolean;
-    pci_applicable?:         boolean;
-    slack_webhook?:          string;
-    teams_webhook?:          string;
-  };
-
-  const allowed = ["name","github_org","ai_threshold","attest_sla_hours",
-                   "block_on_critical","block_on_high","require_two_reviewers","pci_applicable",
-                   "slack_webhook","teams_webhook"];
-  const updates = Object.fromEntries(
-    Object.entries(body).filter(([k]) => allowed.includes(k))
-  );
+  // Typed and bounded (lib/validation.ts): a wrong type is refused instead of reaching the database. Unknown keys are dropped.
+  const parsed = OrgSettingsSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "invalid_settings", issues: parsed.error.issues.map(i => ({ path: i.path.join("."), message: i.message })) }, { status: 400 });
+  }
+  const updates = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "no_valid_fields" }, { status: 400 });

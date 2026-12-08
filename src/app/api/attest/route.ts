@@ -143,7 +143,21 @@ export async function POST(req: NextRequest) {
     if (result.reason === "audit_unavailable") {
       return NextResponse.json({ error: "audit_unavailable", action_completed: false, message: "The sign-off could not be recorded in the audit log, so it was not applied. Please try again." }, { status: 500 });
     }
+    if (result.reason === "self_attestation") {
+      return NextResponse.json({ error: "self_attestation_not_allowed", message: "This organisation does not let a pull request's author sign off its files. Ask another reviewer." }, { status: 403 });
+    }
+    if (result.reason === "reviewer_unverified") {
+      return NextResponse.json({ error: "reviewer_unverified", message: result.detail }, { status: 403 });
+    }
     return safeError(result.detail, { code: "attestation_failed", message: "We couldn't record this attestation. Please try again." });
+  }
+
+  // The org needs more reviewers for this file: this sign-off counts toward it, the file is not signed off yet.
+  if (result.pending) {
+    return NextResponse.json({
+      pending: true, approvals: result.approvals, required: result.required,
+      file_path: body.file_path, reviewer_email: reviewerEmail, reviewer_github: reviewerGithub ?? null,
+    }, { status: 202 });
   }
 
   return NextResponse.json({

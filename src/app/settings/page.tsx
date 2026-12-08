@@ -402,7 +402,7 @@ function PoliciesTab({ policy, setPolicy }: {
           <NumInput
             value={policy.attestations_critical}
             min={1}
-            max={5}
+            max={3}
             onChange={v => set("attestations_critical", v)}
           />
         </Row>
@@ -411,31 +411,31 @@ function PoliciesTab({ policy, setPolicy }: {
           hint="Files with high-severity patterns (JWT issues, AI comment density)"
         >
           <NumInput
-            value={policy.attestations_high}
-            min={0}
-            max={5}
+            value={Math.max(1, policy.attestations_high)}
+            min={1}
+            max={3}
             onChange={v => set("attestations_high", v)}
           />
         </Row>
         <Row
           label="MEDIUM files"
-          hint="Files with moderate AI signals — only enforced if merge gate is enabled"
+          hint="Files with moderate findings — only enforced while the MEDIUM merge gate is on"
         >
           <NumInput
-            value={policy.attestations_medium}
-            min={0}
+            value={Math.max(1, policy.attestations_medium)}
+            min={1}
             max={3}
             onChange={v => set("attestations_medium", v)}
           />
         </Row>
         <div className="pt-1 border-t border-gray-50">
           <Row
-            label="Require designated reviewer"
-            hint="Attestations must come from engineers with 'Senior' or 'Lead' role — not just any team member"
+            label="Let authors sign off their own pull requests"
+            hint="Off: a file that blocks the merge must be signed off by someone other than the PR's author (separation of duties). Which roles may sign off CRITICAL and HIGH files is set per role under Team."
           >
             <Toggle
-              checked={policy.require_designated_reviewer}
-              onChange={v => set("require_designated_reviewer", v)}
+              checked={policy.allow_self_attestation !== false}
+              onChange={v => set("allow_self_attestation", v)}
             />
           </Row>
         </div>
@@ -741,44 +741,75 @@ function TeamsIntegration({ policy, setPolicy }: { policy: OrgPolicy; setPolicy:
   );
 }
 
-const JIRA_KEY = "tl_jira_config";
-const LINEAR_KEY = "tl_linear_config";
+// Each org's own tracker connection lives on the server (lib/ticketIntegrations.ts): the token is sealed there and never
+// comes back to the browser. These forms used to keep the token in this browser's storage, where nothing ever used it.
+type TicketIntegrationView = { provider: "jira" | "linear"; connected: boolean; base_url?: string; email?: string; project_key?: string; team_id?: string; connected_by?: string | null };
+
+function useTicketIntegration(provider: "jira" | "linear") {
+  const { profile } = useAuth();
+  const [current, setCurrent] = useState<TicketIntegrationView | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    // stale browser copies from before the server kept these (they held the token): removed
+    try { localStorage.removeItem(provider === "jira" ? "tl_jira_config" : "tl_linear_config"); localStorage.removeItem("tl_ticket_provider"); } catch { /* no-op */ }
+    if (!profile?.org_id) { setLoaded(true); return; }
+    authedFetch<{ integrations: TicketIntegrationView[] }>("/api/integrations/ticket/config")
+      .then(r => setCurrent((Array.isArray(r?.integrations) ? r.integrations : []).find(i => i.provider === provider) ?? null))
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+  }, [profile?.org_id, provider]);
+  async function save(body: Record<string, string>): Promise<string | null> {
+    try {
+      const r = await authedFetch<{ integration: TicketIntegrationView | null }>("/api/integrations/ticket/config", { method: "PUT", body: JSON.stringify({ provider, ...body }) });
+      setCurrent(r.integration);
+      return null;
+    } catch (e) { return e instanceof Error ? e.message : "Couldn't save the connection."; }
+  }
+  async function disconnect(): Promise<string | null> {
+    try {
+      await authedFetch(`/api/integrations/ticket/config?provider=${provider}`, { method: "DELETE" });
+      setCurrent(null);
+      return null;
+    } catch (e) { return e instanceof Error ? e.message : "Couldn't disconnect."; }
+  }
+  return { current, loaded, signedIn: !!profile?.org_id, save, disconnect };
+}
+
+function IntegrationStatus({ connected, by }: { connected: boolean; by?: string | null }) {
+  return connected
+    ? <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full ring-1 ring-emerald-200" title={by ? `Connected by ${by}` : undefined}>Connected</span>
+    : <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-50 text-gray-500 rounded-full ring-1 ring-gray-200">Not connected</span>;
+}
 
 function JiraIntegration() {
-  const { profile } = useAuth();
+  const it = useTicketIntegration("jira");
   const [host,    setHost]    = useState("");
   const [email,   setEmail]   = useState("");
   const [token,   setToken]   = useState("");
   const [project, setProject] = useState("");
   const [saved,   setSaved]   = useState(false);
-  const [connected, setConnected] = useState(false);
+  const [err,     setErr]     = useState<string | null>(null);
+  const connected = !!it.current?.connected;
 
   useEffect(() => {
-    try {
-      const cfg = JSON.parse(localStorage.getItem(JIRA_KEY) ?? "null");
-      if (cfg) { setHost(cfg.host ?? ""); setEmail(cfg.email ?? ""); setToken(cfg.token ?? ""); setProject(cfg.project ?? ""); setConnected(!!cfg.connected); }
-    } catch { /* no-op */ }
-  }, []);
+    if (!it.current) return;
+    setHost(it.current.base_url ?? ""); setEmail(it.current.email ?? ""); setProject(it.current.project_key ?? "");
+  }, [it.current]);
 
   async function save() {
-    localStorage.setItem(JIRA_KEY, JSON.stringify({ host, email, token, project, connected: true }));
-    // Also store in org settings for server-side ticket creation
-    if (profile?.org_id) {
-      await authedFetch("/api/settings", {
-        method: "PATCH",
-        body:   JSON.stringify({ jira_base_url: host, jira_email: email, jira_project_key: project }),
-      }).catch(() => {});
-    }
-    // Store provider preference for violations page
-    localStorage.setItem("tl_ticket_provider", "jira");
-    setConnected(true);
+    setErr(null);
+    // an empty token on an update keeps the stored one
+    const e = await it.save({ base_url: host.trim(), email: email.trim(), project_key: project.trim().toUpperCase(), ...(token ? { api_token: token } : {}) });
+    if (e) { setErr(e); return; }
+    setToken("");
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }
-  function disconnect() {
-    localStorage.removeItem(JIRA_KEY);
-    localStorage.removeItem("tl_ticket_provider");
-    setHost(""); setEmail(""); setToken(""); setProject(""); setConnected(false);
+  async function disconnect() {
+    setErr(null);
+    const e = await it.disconnect();
+    if (e) { setErr(e); return; }
+    setHost(""); setEmail(""); setToken(""); setProject("");
   }
 
   return (
@@ -790,12 +821,9 @@ function JiraIntegration() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <p className="text-sm font-bold text-gray-900">Jira</p>
-            {connected
-              ? <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full ring-1 ring-emerald-200">Connected</span>
-              : <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-50 text-gray-500 rounded-full ring-1 ring-gray-200">Not connected</span>
-            }
+            <IntegrationStatus connected={connected} by={it.current?.connected_by} />
           </div>
-          <p className="text-xs text-gray-500">Auto-create Jira issues for unattested CRITICAL files and track remediation status.</p>
+          <p className="text-xs text-gray-500">Create Jira issues from violations (Threats → Violations → Create ticket). The API token is stored encrypted and is never shown again.</p>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div>
@@ -815,13 +843,16 @@ function JiraIntegration() {
             </div>
             <div>
               <label className="block text-[10px] font-semibold text-gray-500 mb-1">API Token</label>
-              <input type="password" value={token} onChange={e => setToken(e.target.value)} placeholder="••••••••••••••••"
+              <input type="password" value={token} onChange={e => setToken(e.target.value)} autoComplete="off"
+                placeholder={connected ? "Stored — leave empty to keep it" : "••••••••••••••••"}
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
           </div>
 
+          {!it.signedIn && it.loaded && <p className="mt-3 text-xs text-gray-500">Sign in to an organisation to connect Jira.</p>}
+          {err && <p role="alert" className="mt-3 text-xs font-semibold text-rose-700">{err}</p>}
           <div className="mt-4 flex items-center gap-3">
-            <button onClick={save} disabled={!host || !email || !token || !project}
+            <button onClick={save} disabled={!it.signedIn || !host || !email || !project || (!connected && !token)}
               className="px-4 py-2 text-xs font-bold text-white rounded-lg disabled:opacity-40 transition-colors"
               style={{ background: "#0052CC" }}>
               {saved ? "Saved ✓" : connected ? "Update" : "Connect Jira"}
@@ -840,36 +871,28 @@ function JiraIntegration() {
 }
 
 function LinearIntegration() {
-  const { profile } = useAuth();
+  const it = useTicketIntegration("linear");
   const [apiKey,  setApiKey]  = useState("");
   const [teamId,  setTeamId]  = useState("");
   const [saved,   setSaved]   = useState(false);
-  const [connected, setConnected] = useState(false);
+  const [err,     setErr]     = useState<string | null>(null);
+  const connected = !!it.current?.connected;
 
-  useEffect(() => {
-    try {
-      const cfg = JSON.parse(localStorage.getItem(LINEAR_KEY) ?? "null");
-      if (cfg) { setApiKey(cfg.apiKey ?? ""); setTeamId(cfg.teamId ?? ""); setConnected(!!cfg.connected); }
-    } catch { /* no-op */ }
-  }, []);
+  useEffect(() => { if (it.current) setTeamId(it.current.team_id ?? ""); }, [it.current]);
 
   async function save() {
-    localStorage.setItem(LINEAR_KEY, JSON.stringify({ apiKey, teamId, connected: true }));
-    if (profile?.org_id) {
-      await authedFetch("/api/settings", {
-        method: "PATCH",
-        body:   JSON.stringify({ linear_api_key: apiKey, linear_team_id: teamId || undefined }),
-      }).catch(() => {});
-    }
-    localStorage.setItem("tl_ticket_provider", "linear");
-    setConnected(true);
+    setErr(null);
+    const e = await it.save({ team_id: teamId.trim(), ...(apiKey ? { api_key: apiKey } : {}) });
+    if (e) { setErr(e); return; }
+    setApiKey("");
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }
-  function disconnect() {
-    localStorage.removeItem(LINEAR_KEY);
-    localStorage.removeItem("tl_ticket_provider");
-    setApiKey(""); setTeamId(""); setConnected(false);
+  async function disconnect() {
+    setErr(null);
+    const e = await it.disconnect();
+    if (e) { setErr(e); return; }
+    setApiKey(""); setTeamId("");
   }
 
   return (
@@ -883,28 +906,28 @@ function LinearIntegration() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <p className="text-sm font-bold text-gray-900">Linear</p>
-            {connected
-              ? <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full ring-1 ring-emerald-200">Connected</span>
-              : <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-50 text-gray-500 rounded-full ring-1 ring-gray-200">Not connected</span>
-            }
+            <IntegrationStatus connected={connected} by={it.current?.connected_by} />
           </div>
-          <p className="text-xs text-gray-500">Sync TrustLedger policy violations to Linear issues for engineering teams.</p>
+          <p className="text-xs text-gray-500">Create Linear issues from violations (Threats → Violations → Create ticket). The API key is stored encrypted and is never shown again.</p>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[10px] font-semibold text-gray-500 mb-1">API Key</label>
-              <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="lin_api_••••••••••••"
+              <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} autoComplete="off"
+                placeholder={connected ? "Stored — leave empty to keep it" : "lin_api_••••••••••••"}
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
             </div>
             <div>
-              <label className="block text-[10px] font-semibold text-gray-500 mb-1">Team ID</label>
+              <label className="block text-[10px] font-semibold text-gray-500 mb-1">Team key or ID</label>
               <input value={teamId} onChange={e => setTeamId(e.target.value)} placeholder="PLAT"
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
             </div>
           </div>
 
+          {!it.signedIn && it.loaded && <p className="mt-3 text-xs text-gray-500">Sign in to an organisation to connect Linear.</p>}
+          {err && <p role="alert" className="mt-3 text-xs font-semibold text-rose-700">{err}</p>}
           <div className="mt-4 flex items-center gap-3">
-            <button onClick={save} disabled={!apiKey || !teamId}
+            <button onClick={save} disabled={!it.signedIn || !teamId || (!connected && !apiKey)}
               className="px-4 py-2 text-xs font-bold text-white bg-gray-900 rounded-lg disabled:opacity-40 hover:bg-gray-800 transition-colors">
               {saved ? "Saved ✓" : connected ? "Update" : "Connect Linear"}
             </button>
@@ -2154,16 +2177,30 @@ export default function SettingsPage() {
     setPolicy(loadPolicy());
     // Sync real org settings into policy if authenticated
     if (profile?.org_id) {
-      authedFetch<{ org: { ai_threshold: number; attest_sla_hours: number; block_on_critical: boolean; block_on_high: boolean; require_two_reviewers: boolean; slack_webhook?: string; teams_webhook?: string } }>("/api/settings")
+      authedFetch<{ org: {
+        ai_threshold: number; attest_sla_hours: number; block_on_critical: boolean; block_on_high: boolean; require_two_reviewers: boolean;
+        slack_webhook?: string; teams_webhook?: string;
+        block_on_medium?: boolean; signoffs_critical?: number; signoffs_high?: number; signoffs_medium?: number; allow_self_attestation?: boolean;
+      } }>("/api/settings")
         .then(res => {
           if (!res.org) return;
+          // The review policy is the server's (lib/mergeGate.ts enforces it). The older "two reviewers" switch counts as
+          // two sign-offs for CRITICAL and HIGH, so the numbers shown are the ones in force.
+          const two = res.org.require_two_reviewers ? 2 : 1;
+          const local = loadPolicy();
           const realPolicy: OrgPolicy = {
-            ...loadPolicy(),
+            ...local,
             ai_flag_threshold:      res.org.ai_threshold,
             attest_sla_hours:       res.org.attest_sla_hours,
             block_on_critical:      res.org.block_on_critical,
             block_on_high:          res.org.block_on_high,
             require_two_reviewers:  res.org.require_two_reviewers,
+            block_on_medium:        res.org.block_on_medium ?? false,
+            attestations_critical:  Math.max(two, res.org.signoffs_critical ?? 1),
+            attestations_high:      Math.max(two, res.org.signoffs_high ?? 1),
+            attestations_medium:    res.org.signoffs_medium ?? 1,
+            allow_self_attestation: res.org.allow_self_attestation !== false,
+            require_designated_reviewer: false,
             // Real DB values take precedence over whatever's in localStorage
             // (e.g. a stale/empty webhook saved from another browser) --
             // these two fields are the ones that actually reach the
@@ -2180,22 +2217,35 @@ export default function SettingsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.org_id]);
 
-  function handleSave() {
+  const [saveError, setSaveError] = useState<string | null>(null);
+  async function handleSave() {
     savePolicy(policy);
-    // Also persist to real API
+    setSaveError(null);
+    // The server is what enforces the policy: "Saved" only once it has it.
     if (profile?.org_id) {
-      authedFetch("/api/settings", {
-        method: "PATCH",
-        body:   JSON.stringify({
-          ai_threshold:          policy.ai_flag_threshold,
-          attest_sla_hours:      policy.attest_sla_hours,
-          block_on_critical:     policy.block_on_critical,
-          block_on_high:         policy.block_on_high,
-          require_two_reviewers: policy.require_two_reviewers,
-          slack_webhook:         policy.slack_webhook,
-          teams_webhook:         policy.teams_webhook,
-        }),
-      }).catch(() => {});
+      try {
+        await authedFetch("/api/settings", {
+          method: "PATCH",
+          body:   JSON.stringify({
+            ai_threshold:           policy.ai_flag_threshold,
+            attest_sla_hours:       policy.attest_sla_hours,
+            block_on_critical:      policy.block_on_critical,
+            block_on_high:          policy.block_on_high,
+            block_on_medium:        policy.block_on_medium,
+            signoffs_critical:      Math.min(3, Math.max(1, policy.attestations_critical)),
+            signoffs_high:          Math.min(3, Math.max(1, policy.attestations_high)),
+            signoffs_medium:        Math.min(3, Math.max(1, policy.attestations_medium)),
+            allow_self_attestation: policy.allow_self_attestation !== false,
+            // folded into the sign-off counts above (they show it), so it can be lowered again
+            require_two_reviewers:  false,
+            slack_webhook:          policy.slack_webhook,
+            teams_webhook:          policy.teams_webhook,
+          }),
+        });
+      } catch (e) {
+        setSaveError(e instanceof Error ? e.message : "Couldn't save the settings. Please try again.");
+        return;
+      }
     }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -2229,6 +2279,7 @@ export default function SettingsPage() {
             {saved ? <><CheckIcon size={13} /> Saved</> : "Save changes"}
           </button>
         </div>
+        {saveError && <p role="alert" className="text-sm font-semibold text-rose-700 -mt-3">Not saved: {saveError}</p>}
 
         {/* Tab bar — horizontal scroll on mobile */}
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5 -mx-1 px-1">

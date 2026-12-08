@@ -185,7 +185,7 @@ export const OPENAPI_SPEC = {
     "/api/attest": {
       post: {
         summary:     "Attest a file",
-        description: "Record a reviewer's attestation for a specific file. Creates an immutable, cryptographically-signed record. Resolves the associated violation.",
+        description: "Record a reviewer's attestation for a specific file. Creates an immutable, cryptographically-signed record. Resolves the associated violation. When the organisation's policy requires more than one reviewer for the file's risk level, a sign-off short of that number is recorded as an approval (202) and the file is signed off by the one that completes it. Policies that need several reviewers, or that forbid a pull request's author from signing off, require a signed-in member: an API key cannot satisfy them.",
         operationId: "attestFile",
         tags:        ["Attestation"],
         requestBody: {
@@ -207,7 +207,13 @@ export const OPENAPI_SPEC = {
         },
         responses: {
           "200": { description:"Attestation created", content:{ "application/json":{ schema:{ $ref:"#/components/schemas/AttestationResult" } } } },
+          "202": { description:"Approval recorded; more reviewers are needed", content:{ "application/json":{ schema:{ type:"object", properties:{
+            pending:   { type:"boolean", example:true },
+            approvals: { type:"integer", example:1 },
+            required:  { type:"integer", example:2 },
+          } } } } },
           "401": { description:"Authentication required" },
+          "403": { description:"Not allowed: the role cannot sign off this risk level (insufficient_permissions), the reviewer is the pull request's author (self_attestation_not_allowed), or the policy needs a signed-in reviewer (reviewer_unverified)" },
           "404": { description:"Scan not found" },
         },
       },

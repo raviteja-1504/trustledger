@@ -22,14 +22,16 @@ Open http://localhost:3000/seed → Click **"Seed data"** → http://localhost:3
 ### 1. Supabase (Database + Auth)
 
 1. Create a project at [supabase.com](https://supabase.com)
-2. Run all migrations:
+2. Run every migration in `supabase/migrations`, in filename order:
    ```bash
-   # Using Supabase CLI
+   npm run migrate:status   # what this database has not run yet
+   npm run migrate          # run them (records each one, so it runs once)
+
+   # Or with the Supabase CLI
    supabase db push
-   
-   # Or manually in Supabase SQL Editor:
-   # Run supabase/migrations/001_initial.sql through 007_2fa_and_profile.sql in order
    ```
+   A migration file runs once per database. To change something an applied migration created (a function, a
+   table list), add a NEW migration that redefines it; editing the old file does not reach databases that ran it.
 3. Enable GitHub OAuth in Supabase Auth → Providers
 
 ### 2. GitHub App
@@ -37,7 +39,7 @@ Open http://localhost:3000/seed → Click **"Seed data"** → http://localhost:3
 1. Go to https://github.com/settings/apps/new (or use the one-click manifest at `/api/github-app/manifest`)
 2. Set webhook URL: `https://your-domain.com/api/webhook/github`
 3. Set permissions: Pull Requests (read), Contents (read), Checks (write)
-4. Subscribe to events: pull_request, push
+4. Subscribe to events: pull_request, check_run (the check's "Re-run" button)
 
 ### 3. Environment Variables
 
@@ -55,6 +57,19 @@ NEXT_PUBLIC_ORG=your-org-slug
 GITHUB_APP_ID=123456
 GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n..."
 GITHUB_WEBHOOK_SECRET=your-random-secret
+
+# Scan queue (Upstash QStash) — without it scans run inline in the webhook request
+QSTASH_TOKEN=...
+QSTASH_CURRENT_SIGNING_KEY=...
+QSTASH_NEXT_SIGNING_KEY=...
+
+# Encryption of stored secrets (2FA secrets, each org's Jira/Linear token) — `openssl rand -hex 32`.
+# Required for ticket integrations: without it TrustLedger refuses to store a tracker token.
+# Never change or remove it once set: values sealed with it could no longer be read.
+DATA_ENCRYPTION_KEY=
+
+# Ed25519 key for signing attestations (optional; without it attestations are hash-only)
+ATTESTATION_SIGNING_KEY=
 
 # Optional — alerts
 SLACK_WEBHOOK_URL=https://hooks.slack.com/...
@@ -133,30 +148,25 @@ src/
 
 ## Key Features
 
-- **AI Code Scanning** — Detects AI-generated code, hardcoded secrets, SQL injection, eval/exec
-- **Attestation** — Immutable, cryptographically-signed reviewer sign-offs
-- **Compliance Reports** — SOC 2, EU AI Act, PCI-DSS PDF reports
-- **GitHub/GitLab/Bitbucket** — PR status checks and rich comments
-- **Realtime** — Supabase Realtime for live dashboard updates
-- **SCIM 2.0** — Okta/Azure AD user provisioning
-- **Stripe Billing** — Subscription management
-- **Rate Limiting** — Upstash Redis sliding window
+- **Security scanning** — pattern rules plus data-flow (taint) analysis for 11 languages, across files; secrets; dependencies
+- **AI evidence** — an evidence score from stylistic and tool signals (commit trailers, AI tool config). It is a score for
+  ranking and review, not a calibrated probability, and model names are a resemblance, not proof
+- **Review policy and attestation** — server-enforced merge gate (CRITICAL / HIGH / MEDIUM), N distinct reviewers per
+  risk level, optional ban on authors signing off their own PRs; immutable, Ed25519-signed sign-offs
+- **Compliance reports** — SOC 2, EU AI Act, PCI-DSS PDF reports
+- **GitHub** — PR check runs and comments. GitLab and Bitbucket receivers exist but are off unless enabled
+  (`ENABLE_GITLAB_WEBHOOK` / `ENABLE_BITBUCKET_WEBHOOK`) and do less than GitHub: they scan inline, without the queue,
+  triage suppressions, policy alerts or incidents
+- **Ticket integrations** — each organisation connects its own Jira or Linear; tokens are stored encrypted
+- **SSO and SCIM 2.0** — Okta/Azure AD provisioning
+- **Stripe billing**, **rate limiting** (Upstash Redis)
 
 ---
 
-## SDKs
+## API
 
-```bash
-pip install trustledger          # Python SDK
-npm install @trustledger/sdk     # Node.js SDK
-```
-
-CLI:
-```bash
-trustledger scan --repo org/repo --dir ./src
-```
-
-VS Code extension: Search "TrustLedger" in Extensions.
+Every feature is available over the REST API with an API key (`X-TrustLedger-Key`). The OpenAPI document is served at
+`/api/docs`. There is no packaged SDK, CLI or IDE extension yet.
 
 ---
 

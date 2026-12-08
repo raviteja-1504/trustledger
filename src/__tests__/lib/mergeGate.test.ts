@@ -23,12 +23,13 @@ describe("blockingRisks / blocksMerge", () => {
 describe("loadGate fails closed", () => {
   const withOrg = (row: Record<string, unknown> | null) => fakeSupabase({ organizations: row ? [{ id: "o1", ...row }] : [] });
 
+  // the gate also carries the review rules (MEDIUM, sign-off counts, self sign-off): these check the two blocking switches
   it("reads the org's settings; a missing value or org blocks", async () => {
-    expect(await loadGate(withOrg({ block_on_critical: true, block_on_high: false }).client, "o1")).toEqual({ block_on_critical: true, block_on_high: false });
-    expect(await loadGate(withOrg({ block_on_critical: false, block_on_high: true }).client, "o1")).toEqual({ block_on_critical: false, block_on_high: true });
-    expect(await loadGate(withOrg({ block_on_critical: null, block_on_high: null }).client, "o1")).toEqual(DEFAULT_GATE);
-    expect(await loadGate(withOrg(null).client, "o1")).toEqual(DEFAULT_GATE);
-    expect(await loadGate(withOrg({}).client, null)).toEqual(DEFAULT_GATE);
+    expect(await loadGate(withOrg({ block_on_critical: true, block_on_high: false }).client, "o1")).toMatchObject({ block_on_critical: true, block_on_high: false });
+    expect(await loadGate(withOrg({ block_on_critical: false, block_on_high: true }).client, "o1")).toMatchObject({ block_on_critical: false, block_on_high: true });
+    expect(await loadGate(withOrg({ block_on_critical: null, block_on_high: null }).client, "o1")).toMatchObject(DEFAULT_GATE);
+    expect(await loadGate(withOrg(null).client, "o1")).toMatchObject(DEFAULT_GATE);
+    expect(await loadGate(withOrg({}).client, null)).toMatchObject(DEFAULT_GATE);
   });
 
   it("a read error blocks", async () => {

@@ -19,6 +19,8 @@ export interface OrgPolicy {
   // Reviewer requirements
   require_designated_reviewer: boolean;
   require_two_reviewers?: boolean;
+  /** Whether a PR's author may sign off its own files (organizations.allow_self_attestation, enforced in lib/attestation.ts). */
+  allow_self_attestation?: boolean;
 
   // SLA
   attest_sla_hours?: number;
@@ -43,6 +45,7 @@ export const PRESETS: Record<"standard" | "strict", Omit<OrgPolicy, "slack_webho
     attestations_medium: 0,
     ai_flag_threshold: 0.65,
     require_designated_reviewer: false,
+    allow_self_attestation: true,
     notify_critical: true,
     notify_scan_complete: false,
     notify_weekly_digest: true,
@@ -56,7 +59,8 @@ export const PRESETS: Record<"standard" | "strict", Omit<OrgPolicy, "slack_webho
     attestations_high: 1,
     attestations_medium: 1,
     ai_flag_threshold: 0.50,
-    require_designated_reviewer: true,
+    require_designated_reviewer: false,
+    allow_self_attestation: false,
     notify_critical: true,
     notify_scan_complete: true,
     notify_weekly_digest: true,
@@ -88,12 +92,14 @@ export function savePolicy(p: OrgPolicy): void {
 
 /** The org's server-side settings (/api/settings) win over this browser's copy: they are what the GitHub check
  *  enforces (lib/mergeGate.ts), so a page judging a PR must use them too. Missing fields keep the local value. */
-export function withOrgSettings(local: OrgPolicy, org: { block_on_critical?: boolean | null; block_on_high?: boolean | null; ai_threshold?: number | null } | null | undefined): OrgPolicy {
+export function withOrgSettings(local: OrgPolicy, org: { block_on_critical?: boolean | null; block_on_high?: boolean | null; block_on_medium?: boolean | null; ai_threshold?: number | null } | null | undefined): OrgPolicy {
   if (!org) return local;
   return {
     ...local,
     ...(typeof org.block_on_critical === "boolean" ? { block_on_critical: org.block_on_critical } : {}),
     ...(typeof org.block_on_high === "boolean" ? { block_on_high: org.block_on_high } : {}),
+    // the server's MEDIUM gate; a database without the column answers nothing, and MEDIUM then does not block (as on the server)
+    block_on_medium: org.block_on_medium === true,
     ...(typeof org.ai_threshold === "number" ? { ai_flag_threshold: org.ai_threshold } : {}),
   };
 }
