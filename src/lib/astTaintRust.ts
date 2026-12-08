@@ -770,6 +770,18 @@ function makeTaintMask(ctx: EngineCtx): TaintMaskFn {
       return m;
     }
 
+    // A pub function of ANOTHER file that returns request input (or passes an argument through)
+    if (ctx.crossFileFacts?.size) {
+      let cm = 0;
+      for (const k of callKeys(node, env, ctx)) {
+        for (const fact of ctx.crossFileFacts.get(`src:${k}`) ?? []) {
+          if (fact.index === -1) cm |= fact.sinkClass;
+          else if (args[fact.index]) cm |= mask(args[fact.index], env) & fact.sinkClass;
+        }
+      }
+      if (cm) return recv && recv.type !== "self" ? cm | mask(recv, env) : cm;
+    }
+
     if (recv) {
       const closure = args.find(a => a.type === "closure_expression");
       const rm = mask(recv, env);
@@ -2825,6 +2837,22 @@ export function computeRustFnSinkFacts(
       return ctx.findings;
     };
     for (const f of all) {
+      // What a pub function returns: index -1 whatever it is passed (it reads the request itself), index i the classes of
+      // argument i that survive to the return. Published under `src:<key>` so a caller in another file can use it.
+      if (f.key && f.body && f.isPub) {
+        const id = fnId(f);
+        const returns: Array<[number, number]> = [];
+        const intrinsic = ctx.intrinsic.get(id) ?? 0;
+        if (intrinsic) returns.push([-1, intrinsic]);
+        for (const [index, surviving] of ctx.propagating.get(id) ?? []) returns.push([index, surviving]);
+        if (returns.length) {
+          const srcFacts: ParamSinkFact[] = returns.map(([index, surviving]) => ({
+            index, isRest: false, id: "source", sinkClass: surviving, sinkExpr: `src:${index}:${surviving}`,
+            file: filePath, line: f.decl.startPosition.row + 1, via: [f.key!],
+          }));
+          for (const k of [f.key, ...f.altKeys]) out.set(`src:${k}`, srcFacts);
+        }
+      }
       if (!f.key || !f.body || !f.isPub || f.params.length === 0) continue;
       const zero = () => { const e: Env = new Map(); for (const p of f.params) for (const n of p.names) e.set(n, 0); return e; };
       const baseline = new Set(run(f, zero()).map(x => `${x.id}:${x.line}`));

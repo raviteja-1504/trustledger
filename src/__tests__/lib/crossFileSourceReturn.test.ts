@@ -44,3 +44,20 @@ describe("C#: static methods of another file", () => {
     expect(hits([src, ctl("Other.GetCmd()")], "command-injection")).toEqual([]);
   });
 });
+
+describe("Rust: pub functions of another module", () => {
+  const main = (call: string): F => ["src/main.rs", `mod src;\nuse actix_web::{get, web, HttpResponse};\nuse std::collections::HashMap;\n\n#[get("/x")]\nasync fn x(q: web::Query<HashMap<String, String>>) -> HttpResponse {\n    std::process::Command::new("sh").arg("-c").arg(${call}).status().unwrap();\n    HttpResponse::Ok().finish()\n}\n`];
+  const src: F = ["src/src.rs", `use std::collections::HashMap;\npub fn cmd(q: &HashMap<String, String>) -> String {\n    q["c"].clone()\n}\npub fn clean(v: &str) -> String {\n    v.trim().to_string()\n}\nfn hidden(q: &HashMap<String, String>) -> String {\n    q["c"].clone()\n}\n`];
+  it("a function that reads the request it is handed is a source at the caller", () => {
+    expect(hits([src, main("src::cmd(&q)")], "command-injection")).toEqual(["src/main.rs:7"]);
+  });
+  it("a function that returns its argument carries the argument's taint", () => {
+    expect(hits([src, main('src::clean(&q["c"])')], "command-injection")).toEqual(["src/main.rs:7"]);
+  });
+  it("...and a constant passed through it stays safe", () => {
+    expect(hits([src, main('src::clean("ls")')], "command-injection")).toEqual([]);
+  });
+  it("a function that is not pub is not published to other modules", () => {
+    expect(hits([src, main("src::hidden(&q)")], "command-injection")).toEqual([]);
+  });
+});
