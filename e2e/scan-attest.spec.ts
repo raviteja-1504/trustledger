@@ -23,7 +23,7 @@ test.describe("Scan → Attest flow", () => {
     if (await firstFile.isVisible()) {
       await firstFile.click();
       // Should show source code viewer or signals
-      await expect(page.locator("text=/AI Content|Source Code|Risk/i").first()).toBeVisible({ timeout: 5_000 });
+      await expect(page.locator("text=/AI evidence|Source Code|Risk/i").first()).toBeVisible({ timeout: 5_000 });
     }
   });
 

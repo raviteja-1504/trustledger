@@ -6,7 +6,7 @@ import { createServiceClient } from "@/lib/supabase";
 import { logger } from "@/lib/logger";
 import { authBypassEnabled } from "@/lib/authBypass";
 import {
-  ALL_PERMISSIONS, API_KEY_PERMISSIONS, NO_PERMISSIONS, PERMISSION_KEYS, builtinPermissions, permissionsFromRow,
+  ALL_PERMISSIONS, NO_PERMISSIONS, PERMISSION_KEYS, apiKeyPermissions, builtinPermissions, permissionsFromRow,
   type PermissionKey, type Permissions,
 } from "@/lib/permissions";
 
@@ -15,6 +15,8 @@ export interface PermissionSubject {
   org_id:   string;
   user_id?: string;
   role?:    string;
+  /** An API key's own scopes (api_keys.scopes); null/absent: a key from before scopes, which keeps the old fixed set. */
+  api_key_scopes?: string[] | null;
 }
 
 type DbError = { code?: string; message?: string } | null;
@@ -27,7 +29,7 @@ function isMissingColumn(err: DbError): boolean {
 async function loadPermissions(subject: PermissionSubject): Promise<Permissions> {
   if (authBypassEnabled()) return ALL_PERMISSIONS;      // the demo switch, never in a production runtime (lib/authBypass.ts)
   if (!subject.org_id) return NO_PERMISSIONS;
-  if (!subject.user_id) return API_KEY_PERMISSIONS;
+  if (!subject.user_id) return apiKeyPermissions(subject.api_key_scopes);
   const base = builtinPermissions(subject.role);
   if (subject.role === "platform_admin") return base;
 

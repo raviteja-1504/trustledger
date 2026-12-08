@@ -438,11 +438,11 @@ export function buildCheckSummary(scan: {
 
   const title = blocked
     ? `TrustLedger: ${scan.overall_risk} risk — ${blockingCount} file(s) require attestation`
-    : `TrustLedger: ${scan.overall_risk} — ${aiPct}% AI content`;
+    : `TrustLedger: ${scan.overall_risk} — ${aiPct}% AI evidence`;
 
   const lines = [
     `**Overall Risk:** ${scan.overall_risk}`,
-    `**Average AI Content:** ${aiPct}%`,
+    `**Average AI evidence:** ${aiPct}% (an estimate from style signals, not proof of authorship)`,
     `**Files Scanned:** ${scan.files.length}`,
     "",
   ];

@@ -40,7 +40,7 @@ export default function ActivityList({ events, limit = 8 }: { events: readonly A
                     {scan ? `Scanned ${e.repo.split("/").pop()}` : `Signed off ${e.file_path.split("/").pop()}`}
                   </Link>
                   <p className="text-[11px] text-gray-500 break-words leading-snug">
-                    {scan ? `${Math.round(e.total_ai_pct * 100)}% AI content` : `${e.repo.split("/").pop()}${e.pr_number > 0 ? ` · PR #${e.pr_number}` : ""}${e.reviewer_email ? ` · ${e.reviewer_email}` : ""}`}
+                    {scan ? `${Math.round(e.total_ai_pct * 100)}% AI evidence` : `${e.repo.split("/").pop()}${e.pr_number > 0 ? ` · PR #${e.pr_number}` : ""}${e.reviewer_email ? ` · ${e.reviewer_email}` : ""}`}
                   </p>
                 </div>
                 <span className="text-[10px] text-gray-400 tabular-nums shrink-0">{when(e.timestamp)}</span>

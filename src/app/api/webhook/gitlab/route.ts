@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
     const blocked = saved.blocking > 0 || !!partial;
     const desc    = saved.blocking > 0
       ? `Blocked: ${saved.blocking} file(s) need attestation (${result.overall_risk})${partial ? `; ${files.length} of ${wanted} files scanned` : ""}`
-      : partial ?? `Passed: ${result.files.length} files · ${(result.total_ai_percentage * 100).toFixed(0)}% AI`;
+      : partial ?? `Passed: ${result.files.length} files · ${(result.total_ai_percentage * 100).toFixed(0)}% AI evidence`;
     await postGitLabStatus(token, projectId, headSha, blocked ? "failed" : "success", desc, `${apiUrl}/pr/${result.scan_id}`);
 
     return NextResponse.json({ ok: true, scan_id: result.scan_id, overall_risk: result.overall_risk, files_scanned: result.files.length });

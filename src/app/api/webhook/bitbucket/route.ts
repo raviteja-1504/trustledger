@@ -165,7 +165,7 @@ export async function POST(req: NextRequest) {
       auth, workspace, repoSlug, headSha,
       blocked ? "FAILED" : "SUCCESSFUL",
       saved.blocking > 0 ? `${saved.blocking} file(s) need attestation — ${result.overall_risk}${partial ? `; ${files.length} of ${wanted} files scanned` : ""}`
-        : partial ?? `Passed · ${result.files.length} files · ${(result.total_ai_percentage * 100).toFixed(0)}% AI`,
+        : partial ?? `Passed · ${result.files.length} files · ${(result.total_ai_percentage * 100).toFixed(0)}% AI evidence`,
       `${apiUrl}/pr/${result.scan_id}`,
     );
 

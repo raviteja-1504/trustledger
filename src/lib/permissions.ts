@@ -63,9 +63,21 @@ export const BUILTIN_PERMISSIONS: Record<"admin" | "security_reviewer" | "develo
 };
 
 /** Org API keys (CI, Zapier): automation, never a human sign-off -- no attesting, no management. */
-export const API_KEY_PERMISSIONS: Permissions = only(
-  "can_resolve_violations", "can_manage_incidents", "can_trigger_scans", "can_create_reports",
-);
+export const API_KEY_SCOPES = ["can_trigger_scans", "can_resolve_violations", "can_manage_incidents", "can_create_reports"] as const satisfies readonly PermissionKey[];
+export type ApiKeyScope = typeof API_KEY_SCOPES[number];
+export const API_KEY_PERMISSIONS: Permissions = only(...API_KEY_SCOPES);
+
+/**
+ * What a key may do. `scopes` is what it was created with (api_keys.scopes): only those of API_KEY_SCOPES count, so a
+ * stored value can never grant attesting or management. null -- a key made before scopes existed -- keeps the old set.
+ */
+export function apiKeyPermissions(scopes: readonly string[] | null | undefined): Permissions {
+  if (scopes == null) return API_KEY_PERMISSIONS;
+  // Only a real array of exact names counts: a string would make .includes() a substring test.
+  if (!Array.isArray(scopes)) return all(false);
+  const granted = new Set(scopes.filter((s): s is string => typeof s === "string"));
+  return only(...API_KEY_SCOPES.filter(s => granted.has(s)));
+}
 
 export const ALL_PERMISSIONS: Permissions = all(true);
 export const NO_PERMISSIONS: Permissions = all(false);

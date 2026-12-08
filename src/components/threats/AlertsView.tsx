@@ -100,6 +100,9 @@ function loadState(): PersistedState {
 }
 function saveState(s: PersistedState) { localStorage.setItem(PERSIST_KEY, JSON.stringify(s)); }
 
+/** An alert stored on the server (a UUID), as opposed to one derived in the browser from risk data. */
+const isServerAlertId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 // ── Derive alerts from DashboardData ──────────────────────────────────────────
 
 function deriveAlerts(data: DashboardData): Alert[] {
@@ -323,6 +326,7 @@ export default function AlertsView() {
   const [selected,    setSelected]    = useState<Set<string>>(new Set());
   const [noteInput,   setNoteInput]   = useState<Record<string, string>>({});
   const [snoozeMenu,  setSnoozeMenu]  = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const snoozeRef = useRef<HTMLDivElement>(null);
 
   // Load persisted state
@@ -458,9 +462,11 @@ export default function AlertsView() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Merge base alerts with persisted overrides
+  // Merge base alerts with this browser's overrides -- only for alerts the server doesn't hold (derived / demo ones).
+  // A stored alert's state is the server's: a browser copy used to override it, so an alert this browser marked
+  // resolved stayed resolved here even when the server update failed or someone reopened it elsewhere.
   const alerts = useMemo<Alert[]>(() =>
-    baseAlerts.map(a => ({
+    baseAlerts.map(a => (profile?.org_id && isServerAlertId(a.id)) ? a : ({
       ...a,
       status:       persisted.statuses[a.id]   ?? a.status,
       acknowledged_by: persisted.ackBy[a.id]  ?? a.acknowledged_by,
@@ -469,7 +475,7 @@ export default function AlertsView() {
       notes:        persisted.notes[a.id]      ?? a.notes,
       history:      persisted.history[a.id]    ?? a.history,
     })),
-  [baseAlerts, persisted]);
+  [baseAlerts, persisted, profile?.org_id]);
 
   function updatePersisted(id: string, patch: Partial<PersistedState>) {
     setPersisted(prev => {
@@ -502,7 +508,20 @@ export default function AlertsView() {
     if (activeIds.length === 0) return;
 
     const now = new Date().toISOString();
-    activeIds.forEach(id => {
+    // Stored alerts go to the server, and the list is reloaded from it; a failure is shown and nothing changes.
+    const serverIds = profile?.org_id ? activeIds.filter(isServerAlertId) : [];
+    if (serverIds.length > 0) {
+      const snoozeHours = snoozeMs ? Math.round(snoozeMs / 3600_000) : undefined;
+      Promise.allSettled(serverIds.map(id => authedFetch("/api/alerts", {
+        method: "PATCH",
+        body: JSON.stringify({ id, status, ...(snoozeHours ? { snooze_hours: snoozeHours } : {}), note }),
+      }))).then(results => {
+        const failed = results.filter(r => r.status === "rejected").length;
+        setActionError(failed ? `${failed} of ${serverIds.length} alert${serverIds.length === 1 ? "" : "s"} couldn't be updated. Nothing was changed for ${failed === 1 ? "it" : "them"}; try again.` : null);
+        fetchAlerts(false);
+      });
+    }
+    activeIds.filter(id => !serverIds.includes(id)).forEach(id => {
       const statuses    = { [id]: status };
       const ackBy       = status === "acknowledged"                       ? { [id]: getReviewerEmail(profile?.email) } : {};
       const snoozeUntil = status === "snoozed" && snoozeMs               ? { [id]: new Date(Date.now() + snoozeMs).toISOString() } : {};
@@ -514,18 +533,6 @@ export default function AlertsView() {
       addHistory(id, label, note);
     });
 
-    // For real DB alerts (UUID format), call PATCH /api/alerts so the
-    // resolved status persists in Supabase and doesn't come back on refresh.
-    if (profile?.org_id) {
-      const isUUID = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      activeIds.filter(isUUID).forEach(id => {
-        const snoozeHours = snoozeMs ? Math.round(snoozeMs / 3600_000) : undefined;
-        authedFetch("/api/alerts", {
-          method: "PATCH",
-          body: JSON.stringify({ id, status, ...(snoozeHours ? { snooze_hours: snoozeHours } : {}), note }),
-        }).catch(() => { /* non-fatal — localStorage state is source of truth for UI */ });
-      });
-    }
     setSelected(new Set());
     setSnoozeMenu(null);
 
@@ -1066,6 +1073,13 @@ export default function AlertsView() {
           <div className="animate-fade-up flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm font-medium">
             <span><span className="font-bold">Couldn&apos;t load alerts.</span> {loadError}</span>
             <button onClick={() => fetchAlerts(true)} className="shrink-0 text-rose-600 hover:text-rose-900 font-bold text-xs">Retry</button>
+          </div>
+        )}
+
+        {actionError && (
+          <div role="alert" className="flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm font-medium">
+            <span>{actionError}</span>
+            <button onClick={() => setActionError(null)} className="shrink-0 text-rose-600 hover:text-rose-900 font-bold text-xs">Dismiss</button>
           </div>
         )}
 

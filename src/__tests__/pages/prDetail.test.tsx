@@ -85,7 +85,7 @@ describe("PR page: AI share", () => {
   it("says the share by code volume and what it rests on, when the scan has it", async () => {
     scan = { ...scan, ai_attribution: { estimated_ai_percentage: 0.41, estimated_ai_loc: 410, analyzed_loc: 1000, eligible_loc: 1010, unknown_loc: 10, excluded_loc: 5000, analysis_coverage: 0.99, ai_leaning_loc: 0, mixed_loc: 0, human_leaning_loc: 0, high_confidence_loc: 0, medium_confidence_loc: 0, low_confidence_loc: 0 } } as ScanResult;
     await renderPage();
-    expect(screen.getByText(/41% of the 1,000 source lines analysed look AI-written · 10 lines too short to judge · 5,000 lines of config or generated files left out/)).toBeInTheDocument();
+    expect(screen.getByText(/41% of the 1,000 source lines analysed show AI-style signals · 10 lines too short to judge · 5,000 lines of config or generated files left out/)).toBeInTheDocument();
   });
   it("says how much to rely on the percentage, why, and what evidence was not available", async () => {
     scan = { ...scan, evidence_breakdown: { code_evidence: 0.4, pr_evidence: 0, git_evidence: 0, tool_evidence: 0, baseline_evidence: 0, combined: 0.3, likelihood: "Mixed Authorship", boosts: [],
@@ -103,7 +103,7 @@ describe("PR page: AI share", () => {
   });
   it("falls back to the plain average for a scan without it", async () => {
     await renderPage();
-    expect(screen.getByText(/30.0% avg AI content/)).toBeInTheDocument();
+    expect(screen.getByText(/30% average AI evidence \(an estimate, not proof of authorship\)/)).toBeInTheDocument();
   });
 });
 

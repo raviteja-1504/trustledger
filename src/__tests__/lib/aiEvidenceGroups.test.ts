@@ -40,7 +40,7 @@ describe("groups", () => {
   it("code structure carries the code evidence and says what it rests on", () => {
     const g = group(buildEvidenceGroups(base()), "code_structure");
     expect(g).toMatchObject({ applicable: true, score: 0.6 });
-    expect(g.evidence[0]).toBe("60% of 500 analysed source lines look AI-written by file score");
+    expect(g.evidence[0]).toBe("60% of 500 analysed source lines show AI-style signals by file score");
   });
 
   it("names the lines it could not include", () => {

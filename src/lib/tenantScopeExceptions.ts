@@ -104,7 +104,8 @@ export const TENANT_SCOPE_EXCEPTIONS: TenantScopeException[] = [
   { file: "src/lib/ssoMembership.ts", table: "sso_connections", op: "select", keys: ["provider_id"], why: "sso-identity" },
   { file: "src/lib/ssoMembership.ts", table: "org_members", op: "select", keys: ["user_id"], why: "own-membership" },
   { file: "src/app/api/sso/domains/route.ts", table: "sso_domains", op: "select", keys: ["domain"], why: "uniqueness-check" },
-  { file: "src/app/api/_middleware.ts", table: "api_keys", op: "select", keys: ["key_hash"], why: "credential-lookup" },
+  // two: with api_keys.scopes, and without it on a database that predates the 2026-12-09 column
+  { file: "src/app/api/_middleware.ts", table: "api_keys", op: "select", keys: ["key_hash"], count: 2, why: "credential-lookup" },
   { file: "src/lib/scimAuth.ts", table: "scim_tokens", op: "select", keys: ["token_hash"], why: "credential-lookup" },
   // GitLab / Bitbucket webhook: the connections of the event's namespace, each tried against the request's secret --
   // the org is the one whose own webhook secret verifies (lib/repoHostIntegrations.ts resolveWebhookOrg).

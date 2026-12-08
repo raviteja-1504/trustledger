@@ -443,14 +443,14 @@ function PoliciesTab({ policy, setPolicy }: {
 
       {/* AI threshold */}
       <SectionCard
-        title="AI Content Threshold"
+        title="AI Evidence Threshold"
         subtitle="Files with AI% above this value are always flagged for review, regardless of vulnerability pattern score"
       >
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-gray-800">Flag threshold</p>
             <span className="text-xs text-gray-400">
-              Currently: files &gt; {Math.round(policy.ai_flag_threshold * 100)}% AI content are flagged
+              Currently: files &gt; {Math.round(policy.ai_flag_threshold * 100)}% AI evidence are flagged
             </span>
           </div>
           <PercentSlider

@@ -140,7 +140,7 @@ export function scanCompleteEmail(opts: {
   const body = `
     <div class="metric-row">
       <div class="metric"><div class="metric-val" style="color:${riskColor}">${opts.overallRisk}</div><div class="metric-label">Overall Risk</div></div>
-      <div class="metric"><div class="metric-val">${(opts.aiPct*100).toFixed(0)}%</div><div class="metric-label">Avg AI Content</div></div>
+      <div class="metric"><div class="metric-val">${(opts.aiPct*100).toFixed(0)}%</div><div class="metric-label">Avg AI evidence</div></div>
       <div class="metric"><div class="metric-val">${opts.fileCount}</div><div class="metric-label">Files Scanned</div></div>
     </div>
     ${(opts.critCount + opts.highCount) > 0 ? `
@@ -199,7 +199,7 @@ export function weeklyDigestEmail(opts: {
     ${opts.topRepos.length > 0 ? `
     <p style="font-size:12px;font-weight:700;color:#475569;margin:20px 0 8px">Top repositories by activity:</p>
     <table class="table">
-      <thead><tr><th>Repository</th><th>Risk</th><th>AI Content</th></tr></thead>
+      <thead><tr><th>Repository</th><th>Risk</th><th>AI evidence</th></tr></thead>
       <tbody>${opts.topRepos.slice(0,5).map(r => `<tr><td>${r.name}</td><td><span class="badge-risk ${r.risk.toLowerCase()}">${r.risk}</span></td><td>${(r.ai_pct*100).toFixed(0)}%</td></tr>`).join("")}</tbody>
     </table>` : ""}
     <a href="${opts.appUrl}/reports" class="cta">Download Full Report →</a>

@@ -183,7 +183,7 @@ function InlineCodeReview({ scanId, filePath, onResolve, onReopen, canAttest }: 
             {filePath.split("/").pop()}
           </span>
           <span className="text-[10px] text-amber-700">
-            {aiPct !== null ? `${aiPct}% AI · ` : ""}{lang}
+            {aiPct !== null ? `${aiPct}% AI evidence · ` : ""}{lang}
           </span>
         </div>
         <div className="flex items-center gap-2">

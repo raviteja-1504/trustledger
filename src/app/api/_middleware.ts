@@ -55,6 +55,15 @@ export interface AuthResult {
   actor_email?: string;
   role?:        string;   // "admin" | "security_reviewer" | "developer"
   error?:       string;
+  /** Set when the caller is an org API key: which key, and what it was created to do (null: a key from before scopes). */
+  api_key_id?:     string;
+  api_key_scopes?: string[] | null;
+}
+
+/** How an API key appears on the audit record and anywhere an actor is shown: never blank, never a person's email. */
+export function apiKeyActor(name: string | null | undefined, prefix: string | null | undefined): string {
+  const p = String(prefix ?? "").replace(/\.+$/, "");
+  return `api-key:${String(name ?? "").trim() || "unnamed"}${p ? ` (${p})` : ""}`;
 }
 
 export interface JWTResult {
@@ -203,14 +212,16 @@ export async function verifyApiKey(req: NextRequest): Promise<AuthResult> {
   const apiKey = req.headers.get("X-TrustLedger-Key") ?? authHeader.replace("ApiKey ", "");
   if (apiKey) {
     const keyHash = crypto.createHash("sha256").update(apiKey).digest("hex");
-    const { data: key } = await db
-      .from("api_keys")
-      .select("org_id, expires_at, revoked, ip_allowlist")
-      .eq("key_hash", keyHash)
-      .single();
+    type KeyRow = { id: string; org_id: string; name: string | null; key_prefix: string | null; expires_at: string | null; revoked: boolean; ip_allowlist?: string[] | null; scopes?: string[] | null };
+    const cols = "id, org_id, name, key_prefix, expires_at, revoked, ip_allowlist";
+    let { data: key, error: keyErr } = await db.from("api_keys").select(`${cols}, scopes`).eq("key_hash", keyHash).single() as { data: KeyRow | null; error: { code?: string; message?: string } | null };
+    if (keyErr && (keyErr.code === "42703" || /scopes/.test(keyErr.message ?? ""))) {
+      // a database without the 2026-12-09 column: every key is a key from before scopes
+      ({ data: key } = await db.from("api_keys").select(cols).eq("key_hash", keyHash).single() as { data: KeyRow | null; error: null });
+    }
 
-    if (!key || (key as { revoked: boolean }).revoked) return { org_id: "", error: "invalid_api_key" };
-    const ipErr = await checkIPAllowlist((key as { ip_allowlist?: string[] | null }).ip_allowlist, req);
+    if (!key || key.revoked) return { org_id: "", error: "invalid_api_key" };
+    const ipErr = await checkIPAllowlist(key.ip_allowlist, req);
     if (ipErr) return { org_id: "", error: ipErr };
     if (key.expires_at && new Date(key.expires_at) < new Date()) {
       return { org_id: "", error: "api_key_expired" };
@@ -220,7 +231,11 @@ export async function verifyApiKey(req: NextRequest): Promise<AuthResult> {
     db.from("api_keys").update({ last_used: new Date().toISOString() })
       .eq("key_hash", keyHash).then(() => {});
 
-    return { org_id: key.org_id };
+    annotateTrace({ org_id: key.org_id });
+    return {
+      org_id: key.org_id, actor_email: apiKeyActor(key.name, key.key_prefix),
+      api_key_id: key.id, api_key_scopes: Array.isArray(key.scopes) ? key.scopes : null,
+    };
   }
 
   return { org_id: "", error: "missing_credentials" };

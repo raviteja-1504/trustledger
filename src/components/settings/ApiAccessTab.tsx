@@ -7,17 +7,28 @@ import { useTimezone, formatDateOnly } from "@/lib/timezone";
 
 /**
  * Settings → API Access: create and revoke the API keys a CI job or script uses to submit scans (POST /api/scans with an X-TrustLedger-Key
- * header). What a key may do is fixed by the server (lib/permissions.ts, API_KEY_PERMISSIONS), so this screen says exactly that instead of
- * offering permission switches that would not be enforced. A key is only ever created by the server: if that fails the reason is shown,
+ * header). Each key is created with the scopes ticked here (api_keys.scopes, enforced by the server -- lib/permissions.ts apiKeyPermissions);
+ * a key from before scopes keeps the old fixed set. A key is only ever created by the server: if that fails the reason is shown,
  * never a locally invented key that would not work.
  */
 
-interface ApiKeyRow { id: string; name: string; key_prefix: string; created_at: string; last_used: string | null; expires_at: string | null; revoked?: boolean }
+interface ApiKeyRow { id: string; name: string; key_prefix: string; created_at: string; last_used: string | null; expires_at: string | null; revoked?: boolean; scopes?: string[] | null }
+
+/** The scopes a key can be given (lib/permissions.ts API_KEY_SCOPES), in words. */
+export const KEY_SCOPES: Array<{ key: string; label: string; short: string }> = [
+  { key: "can_trigger_scans",      label: "Submit scans",               short: "scans" },
+  { key: "can_resolve_violations", label: "Resolve violations, triage",  short: "triage" },
+  { key: "can_manage_incidents",   label: "Manage incidents",           short: "incidents" },
+  { key: "can_create_reports",     label: "Create reports",             short: "reports" },
+];
+const scopeText = (scopes: string[] | null | undefined) =>
+  scopes == null ? "all key scopes (created before scopes)"
+    : scopes.length === 0 ? "read-only"
+    : KEY_SCOPES.filter(s => scopes.includes(s.key)).map(s => s.short).join(", ");
 
 export const KEY_CAN = [
-  "Submit scans and read their results",
-  "Resolve violations and manage incidents",
-  "Create reports",
+  "Read this organisation's scans and results (every key)",
+  "Only what you tick when creating it: submit scans, triage, incidents, reports",
 ];
 export const KEY_CANNOT = [
   "Attest (sign off) files: that is always a named person",
@@ -34,6 +45,7 @@ export function apiKeyErrorText(e: unknown): string {
   if (code === "insufficient_permissions") return "Only an administrator can create or revoke API keys.";
   if (code === "rate_limited") return "Too many keys were created recently. Try again in an hour.";
   if (code === "missing_name") return "Give the key a name.";
+  if (code === "scope_exceeds_creator") return "You can't give a key permissions you don't have yourself.";
   return "We couldn't do that. Please try again.";
 }
 
@@ -44,6 +56,7 @@ export function ApiAccessTab() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [days, setDays] = useState(0);
+  const [scopes, setScopes] = useState<string[]>(["can_trigger_scans"]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generated, setGenerated] = useState<string | null>(null);
@@ -60,16 +73,16 @@ export function ApiAccessTab() {
     if (!name.trim() || busy) return;
     setBusy(true); setError(null);
     try {
-      const res = await authedFetch<{ raw_key: string; id: string; key_prefix: string; created_at: string }>("/api/keys", {
+      const res = await authedFetch<{ raw_key: string; id: string; key_prefix: string; created_at: string; scopes?: string[] }>("/api/keys", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim(), ...(days > 0 ? { expires_days: days } : {}) }),
+        body: JSON.stringify({ name: name.trim(), scopes, ...(days > 0 ? { expires_days: days } : {}) }),
       });
       setGenerated(res.raw_key);
       setKeys(prev => [{
-        id: res.id, name: name.trim(), key_prefix: res.key_prefix, created_at: res.created_at, last_used: null,
+        id: res.id, name: name.trim(), key_prefix: res.key_prefix, created_at: res.created_at, last_used: null, scopes: res.scopes ?? scopes,
         expires_at: days > 0 ? new Date(Date.now() + days * 86400_000).toISOString() : null,
       }, ...(prev ?? [])]);
-      setName(""); setDays(0);
+      setName(""); setDays(0); setScopes(["can_trigger_scans"]);
     } catch (e) { setError(apiKeyErrorText(e)); }
     setBusy(false);
   }
@@ -147,6 +160,18 @@ export function ApiAccessTab() {
             </select>
           </div>
         </div>
+        <fieldset>
+          <legend className="block text-[10px] font-semibold text-gray-500 mb-1.5">This key may (every key can read scans and results)</legend>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {KEY_SCOPES.map(s => (
+              <label key={s.key} className="flex items-center gap-2 text-xs text-gray-700">
+                <input type="checkbox" checked={scopes.includes(s.key)}
+                  onChange={e => setScopes(prev => e.target.checked ? [...prev, s.key] : prev.filter(x => x !== s.key))} />
+                {s.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {error && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{error}</p>}
         <button type="button" onClick={makeKey} disabled={!name.trim() || busy}
           className="px-4 py-2 text-sm font-bold text-white rounded-xl disabled:opacity-40" style={{ background: "linear-gradient(135deg,#6366f1,#7c3aed)" }}>
@@ -184,6 +209,7 @@ export function ApiAccessTab() {
                       {k.expires_at ? ` · ${expired ? "Expired" : "Expires"} ${fmt(k.expires_at)}` : " · Never expires"}
                       {k.last_used ? ` · Last used ${fmt(k.last_used)}` : " · Never used"}
                     </p>
+                    <p className="text-[10px] text-gray-500 mt-0.5">May: {scopeText(k.scopes)}</p>
                   </div>
                   <button type="button" onClick={() => revoke(k.id)} aria-label={`Revoke ${k.name}`}
                     className="shrink-0 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg hover:bg-rose-100 transition-colors">

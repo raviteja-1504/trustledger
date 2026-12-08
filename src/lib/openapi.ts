@@ -345,6 +345,8 @@ export const OPENAPI_SPEC = {
             properties: {
               name:        { type:"string", example:"CI/CD pipeline" },
               expires_days:{ type:"integer", example:365, description:"Optional expiry in days" },
+              scopes:      { type:"array", items: { type:"string", enum:["can_trigger_scans","can_resolve_violations","can_manage_incidents","can_create_reports"] },
+                             description:"What the key may do besides reading. Empty: read-only. Omitted: all four. Never more than the creator's own permissions (403 scope_exceeds_creator)." },
             },
           }}},
         },

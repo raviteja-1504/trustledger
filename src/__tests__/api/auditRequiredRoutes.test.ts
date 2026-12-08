@@ -18,7 +18,7 @@ jest.mock("@/app/api/_middleware", () => ({
   verifyApiKey: async () => ({ org_id: "org-1", user_id: "u-admin", actor_email: "admin@acme.dev", role: "admin" }),
   requirePermission: async () => null,
   requireRole: () => null,
-  permissionsFor: async () => ({}),
+  permissionsFor: async () => new Proxy({}, { get: () => true }),   // an admin: every permission
 }));
 
 /** The in-memory database, except that inserts into audit_log fail while `auditBroken`. */

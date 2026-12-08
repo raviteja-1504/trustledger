@@ -61,7 +61,7 @@ function buildPRComment(scan: {
     `| Metric | Value |`,
     `|--------|-------|`,
     `| Overall Risk | ${riskEmoji} **${scan.overall_risk}** |`,
-    `| Average AI Content | ${aiPct}% |`,
+    `| Average AI evidence (estimate) | ${aiPct}% |`,
     `| Files Scanned | ${scan.files.length} |`,
     `| CRITICAL | ${RISK_EMOJI.CRITICAL} ${crit} |`,
     `| HIGH | ${RISK_EMOJI.HIGH} ${high} |`,

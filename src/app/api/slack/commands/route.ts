@@ -111,7 +111,7 @@ async function handleStatus(db: ReturnType<typeof createServiceClient>, orgId: s
       type: "section",
       text: {
         type: "mrkdwn",
-        text: `${RISK_EMOJI[s.overall_risk]??""} *${s.repo_full_name.split("/")[1]}* — ${s.overall_risk} · ${(s.total_ai_percentage*100).toFixed(0)}% AI`,
+        text: `${RISK_EMOJI[s.overall_risk]??""} *${s.repo_full_name.split("/")[1]}* — ${s.overall_risk} · ${(s.total_ai_percentage*100).toFixed(0)}% AI evidence`,
       },
       accessory: {
         type:     "button",

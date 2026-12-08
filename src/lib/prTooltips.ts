@@ -60,13 +60,13 @@ export const STATUS_TIP = {
   ok: "Not rated High or Critical: no sign-off needed.",
   findings: "Security findings in this file. These are the same findings the Security findings card counts, so the numbers in this column add up to that card.",
   signals: "AI-provenance and code-hygiene hints in this file. They are not vulnerabilities, so they are not part of the Security findings count.",
-  aiContent: "An estimate of how much of this file looks AI-written, from style patterns. It is a hint, not proof of authorship.",
+  aiContent: "An evidence score from style and tool signals for how much of this file resembles AI-written code. It ranks files for review; it is not a calibrated probability and not proof of authorship.",
 } as const;
 
 export const COLUMN_TIP: Record<string, string> = {
   File: "The changed file. Click a row to open its findings and code.",
   Lang: "The language the file was analysed as.",
-  "AI Content": STATUS_TIP.aiContent,
+  "AI evidence": STATUS_TIP.aiContent,
   Risk: "The file's rating, from its worst finding: Low, Medium, High or Critical.",
   Findings: STATUS_TIP.findings,
   Status: "Whether the file still needs a reviewer's sign-off.",

@@ -239,3 +239,21 @@ describe("hallucinated method call -- false positives found scanning the Angular
     expect(hits(`  const list = [1, 2, 3];\n  return list.isEmpty();`).length).toBeGreaterThan(0);
   });
 });
+
+describe("hallucinated method call -- text inside a string is not a call", () => {
+  it("a method name inside a string literal is not flagged (a closing quote doesn't start a string)", () => {
+    // `l.includes(".equals(")` used to be read as the string `") || l.includes("` calling `.equals()`
+    const content = `
+function check(l: string) {
+  return l.includes("==") || l.includes("!=") || l.includes(".equals(");
+}
+`;
+    expect(findings(content)).toHaveLength(0);
+    expect(findings(`\nconst help = "call user.validateAndSave() to persist";\n`)).toHaveLength(0);
+  });
+
+  it("a real call on a string literal outside quotes is still flagged", () => {
+    expect(findings(`\nfunction run() {\n  return "abc".isBlank();\n}\n`).length).toBeGreaterThan(0);
+    expect(findings(`\nfunction run(user) {\n  const label = "x"; return user.validateAndSave();\n}\n`).length).toBeGreaterThan(0);
+  });
+});

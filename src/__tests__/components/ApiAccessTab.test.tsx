@@ -28,7 +28,7 @@ describe("Settings → API Access", () => {
   it("says what a key can and cannot do, and shows the real call to make", async () => {
     render(<ApiAccessTab />);
     expect(await screen.findByText("A key can")).toBeInTheDocument();
-    expect(screen.getByText(/Submit scans and read their results/)).toBeInTheDocument();
+    expect(screen.getByText(/Read this organisation's scans and results/)).toBeInTheDocument();
     expect(screen.getByText(/Attest \(sign off\) files: that is always a named person/)).toBeInTheDocument();
     expect(screen.getByText(/Create, list or revoke API keys/)).toBeInTheDocument();
     expect(document.body.textContent).toContain("-X POST");
@@ -57,8 +57,24 @@ describe("Settings → API Access", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
     expect(await screen.findByText("tl_live_" + "a".repeat(40))).toBeInTheDocument();
     expect(screen.getByText(/It will not be shown again/)).toBeInTheDocument();
-    expect(lastCreateBody).toEqual({ name: "CI", expires_days: 90 });
+    // the default scope is "Submit scans" only
+    expect(lastCreateBody).toEqual({ name: "CI", scopes: ["can_trigger_scans"], expires_days: 90 });
     expect(screen.getByText("CI")).toBeInTheDocument();       // listed straight away
+  });
+
+  it("sends the scopes that were ticked; none ticked is a read-only key; each key lists what it may do", async () => {
+    listResult = { keys: [
+      { id: "k1", name: "Old", key_prefix: "tl_live_1111aaaa...", created_at: "2026-11-01T00:00:00Z", last_used: null, expires_at: null },
+      { id: "k2", name: "Reader", key_prefix: "tl_live_2222bbbb...", created_at: "2026-11-01T00:00:00Z", last_used: null, expires_at: null, scopes: [] },
+    ] };
+    render(<ApiAccessTab />);
+    expect(await screen.findByText(/all key scopes \(created before scopes\)/)).toBeInTheDocument();
+    expect(screen.getByText(/May: read-only/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Triage bot" } });
+    fireEvent.click(screen.getByLabelText("Submit scans"));
+    fireEvent.click(screen.getByLabelText("Resolve violations, triage"));
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(lastCreateBody).toEqual({ name: "Triage bot", scopes: ["can_resolve_violations"] }));
   });
 
   it("when the server refuses, it says why and invents no key", async () => {

@@ -32,8 +32,6 @@ export const FP_BASELINE: FpBaselineEntry[] = [
     reason: "recordEvent({ kind: \"scan.queued\", org_id: auth.org_id, ... }): the logged message is the literal kind. The engine taints the whole object literal because one field (auth.org_id, a UUID from the session) is tainted; the context fields themselves are logged as structured JSON." },
   { file: "src/app/api/scans/[id]/rescan/route.ts", id: "log-injection", lineHash: "abbe7b15e136", line: 86, severity: "medium",
     reason: "Same shape as scans/pr/route.ts: recordEvent's message is the literal event kind; only the object as a whole is tainted (auth.org_id), and the logger serializes its context as JSON." },
-  { file: "src/lib/scanner.ts", id: "hallucinated-method-call", lineHash: "22a5d5b840fa", line: 1646, severity: "medium",
-    reason: "False positive: the detector cannot infer an array-index expression's (e.g. arr[i], match[1]) element type and defaults to flagging real built-in String/Array/Object methods (.trim(), .split(), .toLowerCase(), .sort(), .charCodeAt(), etc.) as hallucinated. Confirmed a genuine built-in at this call site." },
   { file: "src/lib/seedFileSamples.ts", id: "hallucinated-method-call", lineHash: "c214a36398b3", line: 499, severity: "medium",
     reason: "This line is inside seedFileSamples.ts's demo/seed fixture content -- deliberately vulnerable-looking sample code used to seed demo scans, never executed as part of the application itself." },
   { file: "src/components/NewScanPanel.tsx", id: "hardcoded-secret", lineHash: "03a1a70cc450", line: 55, severity: "high",

@@ -81,7 +81,7 @@ const n = (v: number) => v.toLocaleString("en-US");
  */
 export function attributionSentence(a: AIAttributionSummary | null | undefined): string | null {
   if (!a || a.analyzed_loc <= 0) return null;
-  const parts = [`${Math.round(a.estimated_ai_percentage * 100)}% of the ${n(a.analyzed_loc)} source lines analysed look AI-written`];
+  const parts = [`${Math.round(a.estimated_ai_percentage * 100)}% of the ${n(a.analyzed_loc)} source lines analysed show AI-style signals`];
   if (a.unknown_loc > 0) parts.push(`${n(a.unknown_loc)} line${a.unknown_loc === 1 ? "" : "s"} too short to judge`);
   if (a.excluded_loc > 0) parts.push(`${n(a.excluded_loc)} line${a.excluded_loc === 1 ? "" : "s"} of config or generated files left out`);
   return parts.join(" · ");

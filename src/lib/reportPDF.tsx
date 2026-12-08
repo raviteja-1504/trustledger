@@ -552,7 +552,7 @@ export function buildReportDocument({ data, signature }: { data: ReportData; sig
             <View style={S.metricCard}><Text style={S.metricValue}>{data.metrics.total_scans}</Text><Text style={S.metricLabel}>Total Scans</Text></View>
             <View style={S.metricCard}><Text style={S.metricValue}>{data.metrics.total_files}</Text><Text style={S.metricLabel}>Files Scanned</Text></View>
             <View style={S.metricCard}><Text style={S.metricValue}>{data.metrics.total_attestations}</Text><Text style={S.metricLabel}>Attestations</Text></View>
-            <View style={S.metricCard}><Text style={S.metricValue}>{fmtPct(data.metrics.avg_ai_percentage)}</Text><Text style={S.metricLabel}>Avg AI Content</Text></View>
+            <View style={S.metricCard}><Text style={S.metricValue}>{fmtPct(data.metrics.avg_ai_percentage)}</Text><Text style={S.metricLabel}>Avg AI evidence</Text></View>
           </View>
           <View style={S.metricsRow}>
             <View style={S.metricCard}><Text style={[S.metricValue, S.critical]}>{data.metrics.critical_findings}</Text><Text style={S.metricLabel}>Critical Findings</Text></View>
@@ -595,7 +595,7 @@ export function buildReportDocument({ data, signature }: { data: ReportData; sig
               <View style={S.tableHead}>
                 <Text style={[S.th, { flex:2 }]}>Repository</Text>
                 <Text style={S.th}>Risk</Text>
-                <Text style={S.th}>AI Content</Text>
+                <Text style={S.th}>AI evidence</Text>
                 <Text style={S.th}>Date</Text>
               </View>
               {topScans.map((s, i) => (

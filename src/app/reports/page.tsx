@@ -605,7 +605,7 @@ function AttestationRecords({ data, fw, start, color, violationStatuses }: {
           gridTemplateColumns:"36px 1fr 80px 112px 112px auto",
           background:"#fafafa",
         }}>
-        {["PR","File / Path","Risk","Attestation","Reviewer","AI Content"].map(h => (
+        {["PR","File / Path","Risk","Attestation","Reviewer","AI evidence"].map(h => (
           <span key={h} className="text-[9px] font-black uppercase tracking-widest text-gray-400">{h}</span>
         ))}
       </div>

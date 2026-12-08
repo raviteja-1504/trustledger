@@ -117,7 +117,7 @@ function stateNotifications(data: DashboardData): Notification[] {
       id: `crit-${f.scan_id}-${f.file_path}`, level: "critical", read: false,
       time: now - i * 1000,
       title: "CRITICAL file needs attestation",
-      body: `${f.file_path.split("/").pop()} in ${f.repo.split("/").pop()} · ${(f.ai_pct * 100).toFixed(0)}% AI`,
+      body: `${f.file_path.split("/").pop()} in ${f.repo.split("/").pop()} · ${(f.ai_pct * 100).toFixed(0)}% AI evidence`,
       href: `/pr/${f.scan_id}`,
     });
   });
@@ -204,7 +204,7 @@ function diff(prev: DashboardData | null, next: DashboardData): Notification[] {
       notes.push({
         id: uid(), level: "critical", read: false, time: now,
         title: "CRITICAL file needs attestation",
-        body: `${f.file_path.split("/").pop()} in ${f.repo.split("/").pop()} · ${(f.ai_pct * 100).toFixed(0)}% AI content`,
+        body: `${f.file_path.split("/").pop()} in ${f.repo.split("/").pop()} · ${(f.ai_pct * 100).toFixed(0)}% AI evidence`,
         href: `/pr/${f.scan_id}`,
       });
     });

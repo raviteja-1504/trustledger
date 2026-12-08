@@ -261,6 +261,21 @@ function resolveIdentifierReceiver(lines: string[], lineIdx: number, name: strin
 const CALL_SITE_RE =
   /(\[[^[\]]{0,200}\]|"(?:[^"\\]|\\.){0,200}"|'(?:[^'\\]|\\.){0,200}'|`(?:[^`\\]|\\.){0,200}`|[A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)\s*\(/g;
 
+/**
+ * Whether position `idx` of the line is inside a quoted string, scanning from the line's start (escapes honoured).
+ * `l.includes(".equals(")` used to be read as the string `") || l.includes("` calling `.equals()`: the regex
+ * starts a "string literal" at a CLOSING quote. A call site is real only if it starts outside any string.
+ */
+export function insideString(line: string, idx: number): boolean {
+  let q: string | null = null;
+  for (let k = 0; k < idx && k < line.length; k++) {
+    const c = line[k];
+    if (q) { if (c === "\\") k++; else if (c === q) q = null; }
+    else if (c === '"' || c === "'" || c === "`") q = c;
+  }
+  return q !== null;
+}
+
 function tierAFindings(lines: string[], content: string): ScanIndicator[] {
   const out: ScanIndicator[] = [];
 
@@ -274,6 +289,7 @@ function tierAFindings(lines: string[], content: string): ScanIndicator[] {
       const receiver = m[1];
       const method = m[2];
       let realMethods: Set<string> | null = null;
+      if (insideString(line, m.index)) { CALL_SITE_RE.lastIndex = m.index + 1; continue; }
 
       const first = receiver[0];
       if (first === "[") {
@@ -325,6 +341,7 @@ function tierBFindings(lines: string[]): ScanIndicator[] {
       if (isNonExecutableLine(lines[i])) continue;
       const m = re.exec(lines[i]);
       if (!m) continue;
+      if (insideString(lines[i], m.index)) continue;   // the method name is text in a string, not a call
       const receiver = m[1];
       if (receiver !== "this" && receiverLooksLikeMock(lines, i, receiver)) continue;
       seen.add(i);

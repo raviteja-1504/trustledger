@@ -442,10 +442,10 @@ function AttestReviewModal({ file, reviewerEmail, onConfirm, onClose }: {
               </span>
             </div>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">AI Content</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">AI evidence</p>
               <div className="flex items-center gap-2">
                 <div className="w-28"><ProgressBar value={file.ai_percentage} mode="ai" height="h-2" /></div>
-                <span className="text-sm font-black text-gray-800 tabular-nums">{(file.ai_percentage * 100).toFixed(1)}%</span>
+                <span className="text-sm font-black text-gray-800 tabular-nums">{Math.round(file.ai_percentage * 100)}%</span>
               </div>
             </div>
             <div>
@@ -805,16 +805,16 @@ function FileRow({ file, reviewerEmail, reviewerGithub, onRequestAttest, canAtte
               {/* AI breakdown */}
               <div className="flex items-start gap-6 flex-wrap">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">AI Content</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">AI evidence</p>
                   <div className="flex items-center gap-3">
                     <div className="w-36"><ProgressBar value={file.ai_percentage} mode="ai" height="h-2" /></div>
-                    <span className="text-sm font-black text-gray-800 tabular-nums">{(file.ai_percentage * 100).toFixed(1)}%</span>
+                    <span className="text-sm font-black text-gray-800 tabular-nums">{Math.round(file.ai_percentage * 100)}%</span>
                     <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
                       file.ai_percentage > 0.7 ? "bg-rose-100 text-rose-700" :
                       file.ai_percentage > 0.4 ? "bg-amber-100 text-amber-700" :
                       "bg-emerald-100 text-emerald-700"
                     }`}>
-                      {file.ai_percentage > 0.7 ? "High AI" : file.ai_percentage > 0.4 ? "Moderate AI" : "Low AI"}
+                      {file.ai_percentage > 0.7 ? "Strong AI signals" : file.ai_percentage > 0.4 ? "Some AI signals" : "Few AI signals"}
                     </span>
                   </div>
                 </div>
@@ -2172,7 +2172,7 @@ function PRDetailContent() {
                   <span className="ml-1.5 text-gray-400 font-normal text-xs">({filteredFiles.length} shown of {totalFiles})</span>
                 </p>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  Click any row to expand · {attributionSentence(scan.ai_attribution) ?? `${(scan.total_ai_percentage * 100).toFixed(1)}% avg AI content`}
+                  Click any row to expand · {attributionSentence(scan.ai_attribution) ?? `${Math.round(scan.total_ai_percentage * 100)}% average AI evidence (an estimate, not proof of authorship)`}
                 </p>
                 {scan.evidence_breakdown?.attribution && scan.evidence_breakdown.attribution.confidence.level !== "none" && (
                   <p className="text-xs text-gray-400 mt-0.5" data-testid="ai-confidence">
@@ -2231,7 +2231,7 @@ function PRDetailContent() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/60">
-                    {["File", "Lang", "AI Content", "Risk", "Findings", "Status", "Action"].map(h => (
+                    {["File", "Lang", "AI evidence", "Risk", "Findings", "Status", "Action"].map(h => (
                       <th key={h} className="px-4 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 first:pl-5 last:pr-5 last:text-right">
                         <Tip tip={COLUMN_TIP[h]}><span tabIndex={0} className="cursor-help focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded">{h}</span></Tip>
                       </th>

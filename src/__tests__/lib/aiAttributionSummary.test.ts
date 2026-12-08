@@ -87,10 +87,10 @@ describe("attributionSentence", () => {
   const sum = (files: Parameters<typeof summarizeAIAttribution>[0], excluded: (p: string) => boolean = () => false) => summarizeAIAttribution(files, excluded);
   it("says the share, what it rests on, and what was left out", () => {
     const a = sum([f("a.ts", 1000, 0.41), f("t.ts", 10, 0), f("lock.json", 5000, 0)], p => p === "lock.json");
-    expect(attributionSentence(a)).toBe("41% of the 1,000 source lines analysed look AI-written · 10 lines too short to judge · 5,000 lines of config or generated files left out");
+    expect(attributionSentence(a)).toBe("41% of the 1,000 source lines analysed show AI-style signals · 10 lines too short to judge · 5,000 lines of config or generated files left out");
   });
   it("leaves out the clauses that do not apply, and uses the singular", () => {
-    expect(attributionSentence(sum([f("a.ts", 100, 0.5)]))).toBe("50% of the 100 source lines analysed look AI-written");
+    expect(attributionSentence(sum([f("a.ts", 100, 0.5)]))).toBe("50% of the 100 source lines analysed show AI-style signals");
     expect(attributionSentence(sum([f("a.ts", 100, 0.5), f("t.ts", 1, 0)]))).toContain("1 line too short to judge");
   });
   it("is null when nothing could be judged (or there is no summary), so callers fall back", () => {

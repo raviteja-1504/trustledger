@@ -111,7 +111,7 @@ export function buildEvidenceGroups(input: EvidenceGroupsInput): AIEvidenceRepor
       id: "code_structure", label: "Code structure and style", weight: GROUP_WEIGHTS.code_structure,
       applicable: analysed, score: analysed ? clamp01(input.codeEvidence) : 0,
       confidence: byCoverage(analysed, coverage),
-      evidence: analysed ? [`${pct(a.estimated_ai_percentage)} of ${plural(a.analyzed_loc, "analysed source line")} look AI-written by file score`] : [],
+      evidence: analysed ? [`${pct(a.estimated_ai_percentage)} of ${plural(a.analyzed_loc, "analysed source line")} show AI-style signals by file score`] : [],
       limitations: [
         "Heuristic signals about how the code reads; the scores have not been calibrated against labelled code.",
         "Includes the wording signals below, so the two are not independent.",
