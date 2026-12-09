@@ -10,7 +10,9 @@
  * /violations, /alerts and /incidents redirect here and keep their query strings.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
+import { repoHref } from "@/components/dashboard/NeedsAttention";
 import ViolationsView from "@/components/threats/ViolationsView";
 import AlertsView from "@/components/threats/AlertsView";
 import IncidentsView from "@/components/threats/IncidentsView";
@@ -136,7 +138,8 @@ export default function ThreatsPage() {
                     <span aria-hidden className="hidden self-center text-gray-300 md:block">→</span>
                     <Stage tab="alerts" count={overview.alerts.firing} tone="#ea580c" onOpen={() => pick("alerts")}
                       headline={overview.alerts.firing === 1 ? "alert firing" : "alerts firing"}
-                      lines={[`${overview.alerts.p1} P1`, `${overview.alerts.unacknowledged} not yet acknowledged`]} />
+                      lines={[`${overview.alerts.p1} P1`, `${overview.alerts.unacknowledged} not yet acknowledged`,
+                        ...(overview.alerts.oldestUnackHours ? [`oldest waiting ${overview.alerts.oldestUnackHours >= 48 ? `${Math.floor(overview.alerts.oldestUnackHours / 24)} days` : `${overview.alerts.oldestUnackHours}h`}`] : [])]} />
                     <span aria-hidden className="hidden self-center text-gray-300 md:block">→</span>
                     <Stage tab="incidents" count={overview.incidents.open} tone="#be123c" onOpen={() => pick("incidents")}
                       headline={overview.incidents.open === 1 ? "open incident" : "open incidents"}
@@ -162,6 +165,34 @@ export default function ThreatsPage() {
                       </ol>
                     )}
                   </section>
+
+                  {overview.byRepo.length > 0 && (
+                    <section aria-label="Most exposed repositories" className="section-card p-5">
+                      <h2 className="text-sm font-black text-gray-900">Most exposed repositories</h2>
+                      <p className="mb-3 mt-0.5 text-xs text-gray-400">Where the open work sits: overdue first, then CRITICAL, HIGH and firing alerts. Chase these teams first.</p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[480px] text-sm">
+                          <thead>
+                            <tr className="border-b border-gray-100 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                              <th className="py-2 pr-3">Repository</th><th className="px-3 py-2 text-right">Overdue</th><th className="px-3 py-2 text-right">Critical</th>
+                              <th className="px-3 py-2 text-right">High</th><th className="py-2 pl-3 text-right">Alerts firing</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-50">
+                            {overview.byRepo.map(r => (
+                              <tr key={r.repo}>
+                                <td className="py-2 pr-3"><Link href={repoHref(r.repo)} className="font-bold text-gray-800 hover:text-indigo-600 break-all">{r.repo}</Link></td>
+                                <td className={`px-3 py-2 text-right tabular-nums ${r.breached ? "font-black text-rose-600" : "text-gray-300"}`}>{r.breached}</td>
+                                <td className={`px-3 py-2 text-right tabular-nums ${r.critical ? "font-bold text-rose-600" : "text-gray-300"}`}>{r.critical}</td>
+                                <td className={`px-3 py-2 text-right tabular-nums ${r.high ? "font-bold text-amber-600" : "text-gray-300"}`}>{r.high}</td>
+                                <td className={`py-2 pl-3 text-right tabular-nums ${r.alerts ? "font-bold text-orange-600" : "text-gray-300"}`}>{r.alerts}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  )}
                 </>
               )}
             </div>

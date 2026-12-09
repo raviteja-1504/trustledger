@@ -23,7 +23,7 @@ jest.mock("@/lib/useRealData", () => ({
     if (url.startsWith("/api/violation-status")) return { overrides: { "high::new::b.ts": { status: "resolved" } } };
     if (fail) throw new Error("boom");
     const before = new URLSearchParams(url.split("?")[1]).get("before");
-    if (!before) return { scans: [scan("new", { last_attested_at: iso(0.5) }), scan("old", { created_at: iso(30), attested_files: [], last_attested_at: iso(2) })], next_before: iso(30) };
+    if (!before) return { scans: [scan("new", { last_attested_at: iso(0.5) }), scan("old", { created_at: iso(30), overall_risk: "MEDIUM", attested_files: [], last_attested_at: iso(2) })], next_before: iso(30) };
     return { scans: [scan("push", { pr_number: 0, overall_risk: "CRITICAL", created_at: iso(50), high_crit_count: 1, attested_files: [] })], next_before: null };
   }),
 }));
@@ -55,8 +55,16 @@ describe("Scan history page", () => {
     expect(rows[0]).toHaveAttribute("href", "/pr/new");
     expect(screen.getByText("Fully signed off").parentElement).toHaveTextContent("1/2");
 
+    // PR #7 was MEDIUM at its first push and is HIGH now; the superseded row says nothing.
+    expect(rows[0]).toHaveTextContent("↑ riskier than first push (MEDIUM)");
+    expect(rows[1]).not.toHaveTextContent("first push");
+    expect(rows[2]).not.toHaveTextContent("first push");
+
     fireEvent.change(screen.getByLabelText("Review"), { target: { value: "pending" } });
     expect(within(list).getAllByRole("link").map(a => a.getAttribute("href"))).toEqual(["/pr/push"]);
+    fireEvent.change(screen.getByLabelText("Review"), { target: { value: "riskier" } });
+    expect(within(list).getAllByRole("link").map(a => a.getAttribute("href"))).toEqual(["/pr/new"]);
+    expect(screen.getByRole("option", { name: "Riskier than its first push (1)" })).toBeInTheDocument();
   });
 
   it("marks what the guided tour points at: the list, and the first current scan with its sign-off badge (not a superseded one)", async () => {

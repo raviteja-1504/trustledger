@@ -2,7 +2,7 @@
  * Scan history (lib/scanHistory.ts): superseded scans, sign-off counts from server + resolved findings, period stats,
  * daily buckets.
  */
-import { dailyActivity, historyStats, reviewedCount, supersededIds, type ScanRow } from "@/lib/scanHistory";
+import { dailyActivity, historyStats, reviewedCount, riskJourneys, supersededIds, type ScanRow } from "@/lib/scanHistory";
 
 const s = (o: Partial<ScanRow>): ScanRow => ({
   scan_id: "x", repo: "acme/api", pr_number: 1, commit_sha: "abcdef1234", branch: "main", overall_risk: "LOW", total_ai_percentage: 0.5,
@@ -53,5 +53,40 @@ describe("scan history", () => {
     expect(days.map(d => [d.day, d.total, d.worst])).toEqual([
       ["2026-10-16", 0, null], ["2026-10-17", 2, "CRITICAL"], ["2026-10-18", 0, null], ["2026-10-19", 1, "MEDIUM"]]);
     expect(days[1].byRisk).toEqual({ CRITICAL: 1, HIGH: 0, MEDIUM: 0, LOW: 1 });
+  });
+});
+
+describe("risk across a pull request's pushes", () => {
+  it("compares each pull request's first and latest scan, keyed by the latest; direct pushes, single scans and UNKNOWN are left out", () => {
+    const j = riskJourneys([
+      s({ scan_id: "up3", pr_number: 1, overall_risk: "CRITICAL", created_at: "2026-10-19T12:00:00Z" }),
+      s({ scan_id: "up1", pr_number: 1, overall_risk: "LOW", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "up2", pr_number: 1, overall_risk: "MEDIUM", created_at: "2026-10-18T10:00:00Z" }),
+      s({ scan_id: "dn1", pr_number: 2, overall_risk: "HIGH", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "dn2", pr_number: 2, overall_risk: "LOW", created_at: "2026-10-18T10:00:00Z" }),
+      s({ scan_id: "eq1", pr_number: 3, overall_risk: "HIGH", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "eq2", pr_number: 3, overall_risk: "HIGH", created_at: "2026-10-18T10:00:00Z" }),
+      s({ scan_id: "other", pr_number: 1, repo: "acme/web", overall_risk: "HIGH" }),                       // same number, other repo
+      s({ scan_id: "p1", pr_number: 0, overall_risk: "LOW", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "p2", pr_number: 0, overall_risk: "CRITICAL", created_at: "2026-10-18T10:00:00Z" }),
+      s({ scan_id: "u1", pr_number: 4, overall_risk: "LOW", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "u2", pr_number: 4, overall_risk: "UNKNOWN", created_at: "2026-10-18T10:00:00Z" }),
+      // UNKNOWN in the middle is skipped as a start; an UNKNOWN latest makes no claim
+      s({ scan_id: "k1", pr_number: 5, overall_risk: "UNKNOWN", created_at: "2026-10-16T10:00:00Z" }),
+      s({ scan_id: "k2", pr_number: 5, overall_risk: "LOW", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "k3", pr_number: 5, overall_risk: "HIGH", created_at: "2026-10-18T10:00:00Z" }),
+      s({ scan_id: "z1", pr_number: 6, overall_risk: "LOW", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "z2", pr_number: 6, overall_risk: "HIGH", created_at: "2026-10-18T10:00:00Z" }),
+      s({ scan_id: "z3", pr_number: 6, overall_risk: "UNKNOWN", created_at: "2026-10-19T10:00:00Z" }),
+      // only one readable scan: nothing to compare
+      s({ scan_id: "y1", pr_number: 8, overall_risk: "UNKNOWN", created_at: "2026-10-17T10:00:00Z" }),
+      s({ scan_id: "y2", pr_number: 8, overall_risk: "LOW", created_at: "2026-10-18T10:00:00Z" }),
+    ]);
+    expect(Object.fromEntries(j)).toEqual({
+      up3: { first: "LOW", pushes: 3, direction: "up" },
+      dn2: { first: "HIGH", pushes: 2, direction: "down" },
+      eq2: { first: "HIGH", pushes: 2, direction: "same" },
+      k3: { first: "LOW", pushes: 3, direction: "up" },
+    });
   });
 });

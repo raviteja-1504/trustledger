@@ -203,3 +203,26 @@ export function fixPlan(advisories: readonly Advisory[], compare: (a: string, b:
   })).sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || b.advisories - a.advisories || b.repos.length - a.repos.length
     || a.package_name.localeCompare(b.package_name));
 }
+
+export type UpgradeKind = "patch" | "minor" | "major";
+
+/**
+ * How big an upgrade is, from the versions in use to the fix: the biggest jump among them. Semver: a major bump may
+ * break callers; under 1.0 a minor bump may too (0.3 → 0.4), so it counts as major. null when a version can't be
+ * read (unpinned, or not numeric) -- better no label than a wrong "patch".
+ */
+export function upgradeKind(from: readonly string[], to: string | undefined): UpgradeKind | null {
+  const parse = (v: string) => {
+    const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/i.exec(v.trim());
+    return m ? { major: +m[1], minor: +(m[2] ?? 0) } : null;
+  };
+  const target = to ? parse(to) : null;
+  const used = from.filter(v => v && v !== "unknown").map(parse);
+  if (!target || used.length === 0 || used.some(u => !u)) return null;
+  let kind: UpgradeKind = "patch";
+  for (const u of used as Array<{ major: number; minor: number }>) {
+    if (u.major !== target.major || (target.major === 0 && u.minor !== target.minor)) return "major";
+    if (u.minor !== target.minor) kind = "minor";
+  }
+  return kind;
+}

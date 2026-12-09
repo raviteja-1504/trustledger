@@ -34,7 +34,7 @@ describe("buildOverview", () => {
     });
     // 3 files, plus the one "repositories blocked from deploying" violation that deriveViolations adds for the CRITICAL file
     expect(o.violations).toMatchObject({ open: 4, critical: 2, high: 2 });
-    expect(o.alerts).toEqual({ firing: 2, p1: 1, unacknowledged: 1 });
+    expect(o.alerts).toEqual({ firing: 2, p1: 1, unacknowledged: 1, oldestUnackHours: 1 });
     expect(o.incidents.open).toBe(2);
     expect(o.clear).toBe(false);
   });
@@ -74,6 +74,48 @@ describe("buildOverview", () => {
     expect(ACTION_LIMIT).toBe(5);
     const o = buildOverview({ data: data([file("late.ts", "CRITICAL", 30), file("h.ts", "HIGH", 1)]), statuses: {}, alerts: [alert({ id: "p", severity: "P1", scan_id: "s1" }), alert({ id: "q", scan_id: "s2" })], incidentsOpen: 3, now: NOW });
     expect(o.actions.length).toBeLessThanOrEqual(ACTION_LIMIT);
+  });
+
+  it("ranks repositories by overdue, then CRITICAL, HIGH and firing alerts; MEDIUM and resolved don't count", () => {
+    const d = data([
+      file("late.ts", "CRITICAL", 30),
+      file("w1.ts", "CRITICAL", 1, { repo: "o/web", scan_id: "w" }), file("w2.ts", "HIGH", 1, { repo: "o/web", scan_id: "w" }),
+      file("j.ts", "HIGH", 1, { repo: "o/jobs", scan_id: "j" }), file("j2.ts", "HIGH", 1, { repo: "o/jobs", scan_id: "j" }),
+      file("m.ts", "MEDIUM", 1, { repo: "o/docs", scan_id: "d" }),
+      file("gone.ts", "CRITICAL", 1, { repo: "o/old", scan_id: "o" }),
+    ]);
+    const o = buildOverview({
+      data: d, statuses: { "crit::o::gone.ts": "resolved" },
+      alerts: [alert({ id: "a", scan_id: "j", repo: "o/jobs" }), alert({ id: "b", scan_id: "z", repo: "o/infra" }), alert({ id: "c" })],
+      incidentsOpen: 0, now: NOW,
+    });
+    expect(o.byRepo).toEqual([
+      { repo: "o/api", critical: 1, high: 0, breached: 1, alerts: 0 },
+      { repo: "o/web", critical: 1, high: 1, breached: 0, alerts: 0 },
+      { repo: "o/jobs", critical: 0, high: 2, breached: 0, alerts: 1 },
+      { repo: "o/infra", critical: 0, high: 0, breached: 0, alerts: 1 },
+    ]);
+  });
+
+  it("at most five repositories", () => {
+    const files = ["a", "b", "c", "d", "e", "f"].map(r => file(`${r}.ts`, "HIGH", 1, { repo: `o/${r}`, scan_id: r }));
+    expect(buildOverview({ data: data(files), statuses: {}, alerts: [], incidentsOpen: 0, now: NOW }).byRepo.map(r => r.repo)).toEqual(["o/a", "o/b", "o/c", "o/d", "o/e"]);
+  });
+
+  it("says how long the oldest unacknowledged alert has waited", () => {
+    const o = buildOverview({ data: null, statuses: {}, incidentsOpen: 0, now: NOW, alerts: [
+      alert({ id: "a", scan_id: "s1", fired_at: hoursAgo(5) }), alert({ id: "b", scan_id: "s2", fired_at: hoursAgo(80) }),
+      alert({ id: "c", scan_id: "s3", fired_at: hoursAgo(200), acknowledged_by: "ana@x" }), alert({ id: "d", scan_id: "s4", fired_at: "bad" }),
+    ] });
+    expect(o.alerts.oldestUnackHours).toBe(80);
+    expect(o.actions.find(a => a.key === "unack")!.detail).toMatch(/^The oldest has waited 3 days\. /);
+    const fresh = buildOverview({ data: null, statuses: {}, incidentsOpen: 0, now: NOW, alerts: [alert({ id: "a", scan_id: "s1", fired_at: hoursAgo(5) })] });
+    expect(fresh.actions[0].detail).toMatch(/^The oldest has waited 5 hours\. /);
+    const twoDays = buildOverview({ data: null, statuses: {}, incidentsOpen: 0, now: NOW, alerts: [alert({ id: "a", scan_id: "s1", fired_at: hoursAgo(50) })] });
+    expect(twoDays.actions[0].detail).toMatch(/^The oldest has waited 2 days\. /);
+    expect(buildOverview({ data: null, statuses: {}, incidentsOpen: 0, now: NOW, alerts: [alert({ id: "a", fired_at: hoursAgo(0.2) })] }).actions[0].detail)
+      .toBe("Acknowledge an alert so the team knows it is being looked at.");
+    expect(buildOverview({ data: null, statuses: {}, incidentsOpen: 0, now: NOW, alerts: [] }).alerts.oldestUnackHours).toBeNull();
   });
 
   it("no data at all is clear, not an error", () => {

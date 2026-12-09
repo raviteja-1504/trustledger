@@ -55,6 +55,17 @@ describe("Threats page", () => {
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("shows where the open work sits, each repository linking to its page", async () => {
+    serve({ alerts: [{ id: "a1", title: "P2", severity: "P2", scan_id: "s1", repo: "o/api", fired_at: hoursAgo(3) }] });
+    render(<ThreatsPage />);
+    const exposed = await screen.findByRole("region", { name: "Most exposed repositories" });
+    const row = within(exposed).getAllByRole("row")[1];
+    expect(within(row).getByRole("link", { name: "o/api" })).toHaveAttribute("href", "/repo/o/api");
+    // overdue 1 (late.ts) · CRITICAL 1 · HIGH 1 · alerts 1
+    expect(within(row).getAllByRole("cell").slice(1).map(c => c.textContent)).toEqual(["1", "1", "1", "1"]);
+    expect(within(await screen.findByLabelText("Stages")).getByText("oldest waiting 3h")).toBeInTheDocument();
+  });
+
   it("the tabs carry live counts", async () => {
     serve();
     render(<ThreatsPage />);

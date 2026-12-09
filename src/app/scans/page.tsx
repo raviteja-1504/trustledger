@@ -15,7 +15,7 @@ import RiskBadge from "@/components/RiskBadge";
 import { authedFetch, isSeedMode } from "@/lib/useRealData";
 import { useAuth } from "@/lib/auth";
 import { useScansRealtime } from "@/lib/realtime";
-import { dailyActivity, historyStats, reviewedCount, supersededIds, type ScanRow } from "@/lib/scanHistory";
+import { dailyActivity, historyStats, reviewedCount, riskJourneys, supersededIds, type ScanRow } from "@/lib/scanHistory";
 import type { RiskLevel } from "@/types";
 import { LoadingBlock } from "@/components/Loading";
 import Tour, { TourButton, useTour } from "@/components/tour/Tour";
@@ -64,7 +64,7 @@ function ScansContent() {
   const [resolved, setResolved] = useState<Set<string>>(new Set());
   const [repoFilter, setRepoFilter] = useState(() => searchParams?.get("repo") ?? "all");
   const [riskFilter, setRiskFilter] = useState<RiskLevel | "all">("all");
-  const [reviewFilter, setReviewFilter] = useState<"all" | "pending">("all");
+  const [reviewFilter, setReviewFilter] = useState<"all" | "pending" | "riskier">("all");
   const [search, setSearch] = useState("");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
@@ -102,17 +102,20 @@ function ScansContent() {
   }, [load]);
 
   const superseded = useMemo(() => supersededIds(scans ?? []), [scans]);
+  const journeys = useMemo(() => riskJourneys(scans ?? []), [scans]);
+  const riskier = useMemo(() => [...journeys.values()].filter(j => j.direction === "up").length, [journeys]);
   const repos = useMemo(() => [...new Set((scans ?? []).map(s => s.repo))].sort(), [scans]);
   const filtered = useMemo(() => (scans ?? []).filter(s => {
     if (repoFilter !== "all" && s.repo !== repoFilter) return false;
     if (riskFilter !== "all" && s.overall_risk !== riskFilter) return false;
+    if (reviewFilter === "riskier" && journeys.get(s.scan_id)?.direction !== "up") return false;
     if (reviewFilter === "pending" && (superseded.has(s.scan_id) || (s.high_crit_count ?? 0) === 0 || reviewedCount(s, resolved) >= (s.high_crit_count ?? 0))) return false;
     if (search) {
       const q = search.toLowerCase();
       if (![s.repo, s.branch, s.commit_sha, s.pr_number > 0 ? `#${s.pr_number}` : ""].join(" ").toLowerCase().includes(q)) return false;
     }
     return true;
-  }), [scans, repoFilter, riskFilter, reviewFilter, search, superseded, resolved]);
+  }), [scans, repoFilter, riskFilter, reviewFilter, search, superseded, resolved, journeys]);
   const stats = useMemo(() => historyStats(filtered, resolved), [filtered, resolved]);
   const days = useMemo(() => dailyActivity(filtered, new Date(Date.now() - (Number(period) - 1) * 86400_000), new Date()), [filtered, period]);
   const maxDay = Math.max(1, ...days.map(d => d.total));
@@ -214,9 +217,10 @@ function ScansContent() {
                   <option value="all">All results</option>
                   {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const).map(r => <option key={r} value={r}>{r}</option>)}
                 </select>
-                <select value={reviewFilter} onChange={e => setReviewFilter(e.target.value as "all" | "pending")} aria-label="Review" className="text-sm border border-gray-200 rounded-lg px-2.5 py-2 bg-white">
+                <select value={reviewFilter} onChange={e => setReviewFilter(e.target.value as "all" | "pending" | "riskier")} aria-label="Review" className="text-sm border border-gray-200 rounded-lg px-2.5 py-2 bg-white">
                   <option value="all">Any review status</option>
                   <option value="pending">Waiting for sign-off</option>
+                  <option value="riskier">Riskier than its first push{riskier ? ` (${riskier})` : ""}</option>
                 </select>
               </div>
 
@@ -247,6 +251,17 @@ function ScansContent() {
                                 : <span className={`text-xs font-bold px-2 py-1 rounded-lg ${done >= total ? "bg-emerald-50 text-emerald-700" : done ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-700"}`}>
                                     {done}/{total} high-risk signed off
                                   </span>}
+                              {(() => {
+                                // Keyed by each pull request's latest scan, so a superseded row never has one.
+                                const j = journeys.get(s.scan_id);
+                                if (!j || j.direction === "same") return null;
+                                return (
+                                  <p className={`mt-1 text-[11px] font-semibold ${j.direction === "up" ? "text-rose-600" : "text-emerald-600"}`}
+                                    title={`${j.pushes} pushes in this period; the first was ${j.first}`}>
+                                    {j.direction === "up" ? "↑ riskier" : "↓ safer"} than first push ({j.first})
+                                  </p>
+                                );
+                              })()}
                               {!old && s.last_attested_at && (
                                 <p className="mt-1 text-[11px] text-gray-400" title={new Date(s.last_attested_at).toLocaleString()}>last sign-off {ago(s.last_attested_at)}</p>
                               )}

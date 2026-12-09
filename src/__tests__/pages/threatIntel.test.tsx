@@ -97,14 +97,20 @@ describe("Threat intel page", () => {
     findings = [
       { ...base, id: "1", type: "vulnerable", package_name: "next", version_used: "unknown", risk: "HIGH", repo: "acme/web", description: "SSRF", cve: "CVE-1", exploit_public: true, latest_version: "16.3.8" },
       { ...base, id: "2", type: "vulnerable", package_name: "lodash", version_used: "4.17.15", risk: "HIGH", repo: "acme/api", description: "PP", cve: "CVE-2", latest_version: "4.17.21" },
+      { ...base, id: "3", type: "vulnerable", package_name: "yaml", version_used: "1.10.0", risk: "MEDIUM", repo: "acme/api", description: "DoS", cve: "CVE-3", latest_version: "2.2.2" },
     ];
     render(<ThreatIntelPage />);
     const plan = await screen.findByRole("region", { name: "Fix plan" });
+    expect(within(plan).getAllByRole("row").slice(1)[2].querySelector("[data-upgrade]")).toHaveTextContent("major · check breaking changes");
     const [next, lodash] = within(plan).getAllByRole("row").slice(1);
     expect(next).toHaveTextContent("Upgrade to 16.3.8");
     expect(next).not.toHaveTextContent("unknown");
     expect(lodash).toHaveTextContent("4.17.15 → 4.17.21");
     expect(within(next).getByText("Fix now")).toHaveClass("whitespace-nowrap");
+    // Upgrade size: unknown "from" gets no label; lodash is a patch, and counts as a quick win.
+    expect(next.querySelector("[data-upgrade]")).toBeNull();
+    expect(lodash.querySelector("[data-upgrade]")).toHaveTextContent("patch");
+    expect(plan).toHaveTextContent("1 of 3 is a patch or minor upgrade: low risk to ship today.");
   });
 
   it("no vulnerable packages → says so", async () => {

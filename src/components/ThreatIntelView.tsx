@@ -19,7 +19,7 @@ import { authedFetch, isSeedMode } from "@/lib/useRealData";
 import { useAuth } from "@/lib/auth";
 import { useScansRealtime } from "@/lib/realtime";
 import {
-  buildAdvisories, filterFindings, filterOptions, fixPlan, NO_FILTERS, PRIORITY_LABEL,
+  buildAdvisories, filterFindings, filterOptions, fixPlan, NO_FILTERS, PRIORITY_LABEL, upgradeKind,
   type Advisory, type AdvisoryFinding, type Priority, type ThreatFilters,
 } from "@/lib/threatIntel";
 import { compareVersions } from "@/lib/lockfiles";
@@ -100,6 +100,7 @@ export default function ThreatIntelView() {
     (!runtimeOnly || !a.dev_only) &&
     (!q || `${a.all_advisories.map(x => x.id).join(" ")} ${a.id ?? ""} ${a.package_name} ${a.description} ${a.repos.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
   const plan = useMemo(() => fixPlan(shown, compareVersions), [shown]);
+  const quickWins = plan.filter(p => { const k = upgradeKind(p.from, p.to); return k === "patch" || k === "minor"; }).length;
   const narrowed = repo !== "all" || ecosystem !== "all" || sel.severity !== "all" || filter !== "all" || q !== "" || runtimeOnly;
 
   function exportCSV() {
@@ -176,6 +177,7 @@ export default function ThreatIntelView() {
                 <div className="px-6 pt-5 pb-3 border-b border-gray-100">
                   <h2 className="text-sm font-bold text-gray-900">Fix first</h2>
                   <p className="text-xs text-gray-400 mt-0.5">One upgrade per package clears every advisory against the versions you use. Most urgent first.</p>
+                  {quickWins > 0 && <p className="text-xs text-emerald-700 font-semibold mt-1">{quickWins} of {plan.length} {quickWins === 1 ? "is a patch or minor upgrade" : "are patch or minor upgrades"}: low risk to ship today.</p>}
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -195,6 +197,12 @@ export default function ThreatIntelView() {
                           <td className="px-3 py-3 font-mono text-xs text-gray-700 whitespace-nowrap">
                             {knownVersions(p.from).length > 0 ? <>{knownVersions(p.from).join(", ")} → </> : <span className="font-sans">Upgrade to </span>}
                             {p.to ? <strong className="text-emerald-700">{p.to}</strong> : <span className="font-sans text-amber-700">no fixed version yet</span>}
+                            {(() => { const k = upgradeKind(p.from, p.to); return k && (
+                              <span data-upgrade={k} title={k === "major" ? "A major version can change behaviour: read the changelog and run the tests" : "A compatible upgrade under semantic versioning"}
+                                className={`ml-2 font-sans text-[10px] font-bold px-1.5 py-0.5 rounded ${k === "major" ? "bg-amber-100 text-amber-800" : k === "minor" ? "bg-sky-50 text-sky-700" : "bg-emerald-50 text-emerald-700"}`}>
+                                {k === "major" ? "major · check breaking changes" : k}
+                              </span>
+                            ); })()}
                           </td>
                           <td className="px-3 py-3 text-right tabular-nums font-bold text-gray-800">
                             {p.advisories}{p.unfixed > 0 && <span className="block text-[11px] font-normal text-amber-700">{p.unfixed} without a fix</span>}

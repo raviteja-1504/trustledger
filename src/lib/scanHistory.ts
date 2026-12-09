@@ -100,3 +100,35 @@ export function dailyActivity(scans: readonly ScanRow[], start: Date, end: Date)
   }
   return out;
 }
+
+export interface RiskJourney {
+  /** The pull request's first scan in the loaded period, and how many scans (pushes) it has had. */
+  first: RiskLevel;
+  pushes: number;
+  /** up: the latest push is riskier than the first; down: a later push brought the risk down. */
+  direction: "up" | "down" | "same";
+}
+
+/**
+ * How each pull request's risk changed across its pushes, keyed by its LATEST scan_id: only pull requests with two
+ * or more scans (a direct push is its own key, so never has two). A scan with an UNKNOWN result tells nothing: it
+ * is not a starting point, and a pull request whose latest scan is UNKNOWN gets no claim at all.
+ * "up" matters most: a pull request reviewed when it was LOW can be CRITICAL after a later push.
+ */
+export function riskJourneys(scans: readonly ScanRow[]): Map<string, RiskJourney> {
+  const byPr = new Map<string, ScanRow[]>();
+  for (const s of scans) {
+    const k = prKey(s);
+    byPr.set(k, [...(byPr.get(k) ?? []), s]);
+  }
+  const out = new Map<string, RiskJourney>();
+  for (const list of byPr.values()) {
+    const sorted = [...list].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const last = sorted[sorted.length - 1];
+    const first = sorted.find(s => s.overall_risk !== "UNKNOWN");
+    if (!first || first === last || last.overall_risk === "UNKNOWN") continue;
+    const d = RANK[last.overall_risk] - RANK[first.overall_risk];
+    out.set(last.scan_id, { first: first.overall_risk, pushes: sorted.length, direction: d > 0 ? "up" : d < 0 ? "down" : "same" });
+  }
+  return out;
+}

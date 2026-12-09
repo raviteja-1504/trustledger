@@ -8,6 +8,7 @@ import AuthGuard from "@/components/AuthGuard";
 import PageSkeleton from "@/components/PageSkeleton";
 import { authedFetch } from "@/lib/useRealData";
 import { useAuth } from "@/lib/auth";
+import { exposureHours, exposureLabel, rotationGuide, secretStats, sharedCredential } from "@/lib/secretInsights";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -165,6 +166,9 @@ export default function SecretsPage() {
   const open     = bySevRepo.filter(f => f.status === "open").length;
   const critical = bySevRepo.filter(f => f.severity === "CRITICAL" && f.status === "open").length;
   const resolved = bySevRepo.filter(f => f.status === "resolved").length;
+  const now = lastRefreshed?.getTime() ?? Date.now();
+  const stats = secretStats(bySevRepo, now);
+  const shared = useMemo(() => sharedCredential(findings), [findings]);
 
   function exportCSV() {
     const rows = [
@@ -249,6 +253,13 @@ export default function SecretsPage() {
             </div>
           ))}
         </div>
+
+        {(stats.medianHoursToRotate != null || stats.oldestOpenHours != null) && (
+          <p aria-label="Rotation speed" className="animate-fade-up -mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+            {stats.medianHoursToRotate != null && <span>Typical time to rotate: <strong className="text-gray-900">{exposureLabel(stats.medianHoursToRotate)}</strong> <span className="text-gray-400">(over {stats.resolvedCount} resolved)</span></span>}
+            {stats.oldestOpenHours != null && <span>Oldest still open: <strong className={stats.oldestOpenHours >= 24 ? "text-rose-600" : "text-gray-900"}>{exposureLabel(stats.oldestOpenHours)}</strong> in the code</span>}
+          </p>
+        )}
 
         {/* Filters */}
         <div className="animate-fade-up flex flex-wrap items-center gap-2">
@@ -357,7 +368,15 @@ export default function SecretsPage() {
                         </div>
 
                         {/* Detected */}
-                        <span className="text-xs text-gray-400 tabular-nums">{timeAgo(f.detected_at)}</span>
+                        <span className="text-xs text-gray-400 tabular-nums">
+                          {timeAgo(f.detected_at)}
+                          {(() => { const h = exposureHours(f, now); return h == null ? null : (
+                            <span className={`block text-[10px] ${f.status === "open" && h >= 24 ? "font-bold text-rose-600" : "text-gray-400"}`}>
+                              {f.status === "open" ? `exposed ${exposureLabel(h)}` : `rotated in ${exposureLabel(h)}`}
+                            </span>
+                          ); })()}
+                          {shared.has(f.id) && <span className="block text-[10px] font-bold text-amber-600">+{shared.get(f.id)!.length} same credential</span>}
+                        </span>
 
                         {/* PR */}
                         <Link href={`/pr/${f.scan_id}`} onClick={e => e.stopPropagation()}
@@ -413,15 +432,24 @@ export default function SecretsPage() {
                                 </p>
                               </div>
                             </div>
-                            {/* Remediation */}
-                            <div className="bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-3">
-                              <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600 mb-1.5">Remediation</p>
-                              <p className="text-xs text-indigo-800 leading-relaxed">
-                                Move this value to an environment variable or secrets manager (AWS Secrets Manager, Vault, etc.).
-                                Rotate the credential immediately — treat it as compromised.
-                                Never commit credentials to source code, even in test or demo files.
-                              </p>
-                            </div>
+                            {/* Remediation: this credential's own rotation steps */}
+                            {(() => { const g = rotationGuide(f); return (
+                              <div aria-label="Rotation steps" className="bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-3">
+                                <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600 mb-1.5">Rotate it · {g.provider}</p>
+                                <ol className="list-decimal pl-4 space-y-1 text-xs text-indigo-800 leading-relaxed">
+                                  {g.steps.map(step => <li key={step}>{step}</li>)}
+                                  <li>Then remove it from the code and mark this finding resolved. Removing it from the code alone is not enough: it stays in the git history.</li>
+                                </ol>
+                              </div>
+                            ); })()}
+                            {shared.has(f.id) && (
+                              <div aria-label="Same credential elsewhere" className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900">
+                                <p className="font-bold mb-1">Looks like the same credential in {shared.get(f.id)!.length} other place{shared.get(f.id)!.length === 1 ? "" : "s"}: one rotation fixes them all.</p>
+                                <ul className="space-y-0.5 font-mono">
+                                  {shared.get(f.id)!.map(o => <li key={o.id} className="break-all">{o.repo.split("/").pop()}/{o.file_path} <span className="font-sans text-amber-700">· {o.status}</span></li>)}
+                                </ul>
+                              </div>
+                            )}
                             {/* Resolved info */}
                             {f.status === "resolved" && f.resolved_by && (
                               <p className="text-xs text-emerald-700 flex items-center gap-1.5">

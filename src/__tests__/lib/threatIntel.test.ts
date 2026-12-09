@@ -2,7 +2,7 @@
  * Threat intel (lib/threatIntel.ts): advisories from real dependency findings, one per advisory + package version
  * with every repo that uses it; exploitable + reachable first.
  */
-import { asVersion, buildAdvisories, filterFindings, filterOptions, fixPlan, priorityOf, type AdvisoryFinding } from "@/lib/threatIntel";
+import { asVersion, buildAdvisories, filterFindings, filterOptions, fixPlan, priorityOf, upgradeKind, type AdvisoryFinding } from "@/lib/threatIntel";
 import { compareVersions } from "@/lib/lockfiles";
 
 const f = (o: Partial<AdvisoryFinding>): AdvisoryFinding => ({
@@ -181,5 +181,23 @@ describe("merging uses and versions", () => {
       f({ package_name: "qs", version_used: "6.9.0", advisories: [adv("Q3")] }),
     ]).advisories;
     expect(fixPlan(partly, compareVersions)[0].to).toBeUndefined();
+  });
+});
+
+describe("upgradeKind", () => {
+  it("the biggest jump among the versions in use; under 1.0 a minor bump counts as major", () => {
+    expect(upgradeKind(["4.17.15"], "4.17.21")).toBe("patch");
+    expect(upgradeKind(["4.17.15", "4.16.0"], "4.17.21")).toBe("minor");
+    expect(upgradeKind(["4.17.15", "3.10.1"], "4.17.21")).toBe("major");
+    expect(upgradeKind(["0.21.0"], "0.21.4")).toBe("patch");
+    expect(upgradeKind(["0.21.0"], "0.28.0")).toBe("major");
+    expect(upgradeKind(["v2.1"], "2.3.0")).toBe("minor");
+    expect(upgradeKind(["1.2.3", "unknown"], "1.2.9")).toBe("patch");
+  });
+  it("no label when a version can't be read or there's no fix", () => {
+    expect(upgradeKind(["unknown"], "1.0.0")).toBeNull();
+    expect(upgradeKind(["1.2.3"], undefined)).toBeNull();
+    expect(upgradeKind(["latest"], "1.2.3")).toBeNull();
+    expect(upgradeKind(["1.2.3", "*"], "1.2.4")).toBeNull();
   });
 });
