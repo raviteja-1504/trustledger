@@ -223,7 +223,8 @@ describe("collect, verify, tamper, export (real routes, in-memory database)", ()
   it("the export is signed over the whole document and verifies offline, including every record hash", async () => {
     await collectOne(); await collectOne({ control_id: "CC6.1", evidence_type: "access_control_event", evidence_source: "iam-review-2026" });
     const doc = await exportDoc();
-    expect(doc.export_version).toBe("1.1");
+    expect(doc.export_version).toBe("1.2");
+    expect(doc.change_control).toMatchObject({ summary: expect.objectContaining({ audit_checkpoints: expect.any(Number) }), audit: { format: "trustledger.audit-bundle" } });
     expect(doc.evidence_records).toHaveLength(2);
     expect(doc.evidence_records[0]).toMatchObject({ hash_version: 2, integrity: "intact", audit_anchor: "anchored" });
     const v = verifier.verifyExport(doc, signingKey.publicKey as string);

@@ -82,6 +82,7 @@ const META: Record<string, { label: string; category: AuditCategory; severity?: 
   org_settings_changed:   { label: "Settings changed", category: "settings", severity: "warning" },
   ai_tool_policy_changed: { label: "Approved AI tools changed", category: "settings", severity: "warning" },
   repo_policy_changed:    { label: "Repository policy changed", category: "settings", severity: "warning" },
+  reviewer_requested:     { label: "Reviewer requested", category: "reviews" },
   shadow_ai_triaged:      { label: "Shadow AI detection triaged", category: "settings" },
   integration_connected:  { label: "Integration connected", category: "integrations" },
   repo_connected:         { label: "Repository connected", category: "integrations" },
@@ -212,6 +213,10 @@ export function describeAuditRow(row: AuditRow): AuditView {
       add("Commit", str(p.commit)?.slice(0, 9)); add("Pushed by", str(p.pusher)); add("Error", str(p.error));
       break;
     }
+    case "reviewer_requested":
+      title = `Review requested from @${str(p.reviewer) ?? "?"} on ${str(p.repo) ?? "a repository"}#${num(p.pr_number) ?? "?"}`;
+      add("File", str(p.file_path)); add("Reasons", Array.isArray(p.reasons) ? (p.reasons as unknown[]).map(String).join("; ") : undefined);
+      break;
     case "risk_updated":
       title = `Risk register ${str(p.action)?.replace(/_/g, " ") ?? "updated"}${str(p.title) ? `: ${p.title}` : ""}`;
       add("Closed", num(p.closed)); add("Reopened", num(p.reopened)); add("Count", num(p.count));

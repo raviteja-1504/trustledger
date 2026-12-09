@@ -12,6 +12,7 @@
 import crypto from "crypto";
 import type { FileIndicator } from "@/types";
 import type { ScanHealth } from "./scanHealth";
+import type { AiProvenance } from "./aiProvenance";
 import { isActive, type TriageDecision } from "./findingLifecycle";
 import { confidenceLevel } from "./confidence";
 import { findingMeta } from "./findingCatalog";
@@ -36,6 +37,8 @@ export interface TrustRecordInput {
   triage: ReadonlyMap<string, TriageDecision>;
   open_blocking_violations: number;
   generated_at: string;
+  /** What the PR's commits declared about AI use (aiProvenance.ts); null/absent when not recorded for this scan. */
+  ai_provenance?: AiProvenance | null;
 }
 
 const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -97,6 +100,15 @@ export function buildTrustRecord(input: TrustRecordInput) {
     attestations: input.attestations
       .map(a => ({ file: a.file_path, reviewer: a.reviewer_email, reviewer_github: a.reviewer_github, at: a.created_at, payload_hash: a.payload_hash }))
       .sort((a, b) => a.file.localeCompare(b.file)),
+    // Declared, not inferred: ai_share_percent above is the style estimate; this is what the commits themselves state,
+    // each declaration graded verified / signed / declared by its GitHub commit signature.
+    ai_provenance: input.ai_provenance ? {
+      commits_examined: input.ai_provenance.commits_examined,
+      commits_truncated: input.ai_provenance.commits_truncated,
+      ai_commits: input.ai_provenance.ai_commits,
+      human_declared_commits: input.ai_provenance.human_declared_commits,
+      declarations: input.ai_provenance.declarations.map(d => ({ commit: d.sha, tool: d.tool, strength: d.strength, sources: d.sources, files: d.files })),
+    } : null,
   };
 }
 

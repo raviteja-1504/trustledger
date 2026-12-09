@@ -60,15 +60,18 @@ export function normalizePolicy(ids: unknown): string[] {
 // AI tools sign the commits they make: a "Co-authored-by:" trailer, a "Generated with" line, or a bot author.
 // The scan worker used to keep only each commit's first line, discarding exactly this evidence.
 
-const COMMIT_PATTERNS: Array<{ re: RegExp; tool: string; label: string }> = [
-  { re: /^co-authored-by:\s*claude\b/im,                              tool: "claude",         label: "Claude co-author trailer on commit" },
-  { re: /generated (?:with|by) \[?claude code\]?/i,                   tool: "claude",         label: "\"Generated with Claude Code\" on commit" },
-  { re: /^co-authored-by:\s*(?:github\s*)?copilot\b/im,               tool: "github-copilot", label: "Copilot co-author trailer on commit" },
-  { re: /^co-authored-by:\s*(?:chatgpt|openai|codex)\b/im,            tool: "chatgpt",        label: "ChatGPT/Codex co-author trailer on commit" },
-  { re: /^co-authored-by:\s*cursor(?:agent)?\b/im,                    tool: "cursor",         label: "Cursor co-author trailer on commit" },
-  { re: /^co-authored-by:\s*(?:google\s*)?gemini\b/im,                tool: "gemini",         label: "Gemini co-author trailer on commit" },
-  { re: /^co-authored-by:\s*devin\b/im,                               tool: "devin",          label: "Devin co-author trailer on commit" },
-  { re: /^co-authored-by:\s*aider\b/im,                               tool: "aider",          label: "Aider co-author trailer on commit" },
+/** Where a commit declares AI use. `ai_assisted_trailer` is TrustLedger's own explicit trailer (aiProvenance.ts). */
+export type CommitDeclarationSource = "co_author_trailer" | "generated_marker" | "bot_author" | "ai_assisted_trailer";
+
+const COMMIT_PATTERNS: Array<{ re: RegExp; tool: string; label: string; source: CommitDeclarationSource }> = [
+  { re: /^co-authored-by:\s*claude\b/im,                              tool: "claude",         label: "Claude co-author trailer on commit", source: "co_author_trailer" },
+  { re: /generated (?:with|by) \[?claude code\]?/i,                   tool: "claude",         label: "\"Generated with Claude Code\" on commit", source: "generated_marker" },
+  { re: /^co-authored-by:\s*(?:github\s*)?copilot\b/im,               tool: "github-copilot", label: "Copilot co-author trailer on commit", source: "co_author_trailer" },
+  { re: /^co-authored-by:\s*(?:chatgpt|openai|codex)\b/im,            tool: "chatgpt",        label: "ChatGPT/Codex co-author trailer on commit", source: "co_author_trailer" },
+  { re: /^co-authored-by:\s*cursor(?:agent)?\b/im,                    tool: "cursor",         label: "Cursor co-author trailer on commit", source: "co_author_trailer" },
+  { re: /^co-authored-by:\s*(?:google\s*)?gemini\b/im,                tool: "gemini",         label: "Gemini co-author trailer on commit", source: "co_author_trailer" },
+  { re: /^co-authored-by:\s*devin\b/im,                               tool: "devin",          label: "Devin co-author trailer on commit", source: "co_author_trailer" },
+  { re: /^co-authored-by:\s*aider\b/im,                               tool: "aider",          label: "Aider co-author trailer on commit", source: "co_author_trailer" },
 ];
 
 const BOT_AUTHORS: Array<{ re: RegExp; tool: string; label: string }> = [
@@ -81,15 +84,25 @@ const BOT_AUTHORS: Array<{ re: RegExp; tool: string; label: string }> = [
 
 export interface CommitEvidence { tool: string; sha: string; label: string }
 
+/** Every AI declaration in one commit, with where it came from -- one entry per matching pattern (not deduplicated). */
+export function commitDeclarations(c: { message: string; author_login?: string | null }): Array<{ tool: string; label: string; source: CommitDeclarationSource }> {
+  const out: Array<{ tool: string; label: string; source: CommitDeclarationSource }> = [];
+  for (const p of COMMIT_PATTERNS) if (p.re.test(c.message ?? "")) out.push({ tool: p.tool, label: p.label, source: p.source });
+  const login = (c.author_login ?? "").trim();
+  if (login) for (const b of BOT_AUTHORS) if (b.re.test(login)) out.push({ tool: b.tool, label: b.label, source: "bot_author" });
+  return out;
+}
+
 /** AI tools that signed these commits: one entry per (commit, tool). */
 export function detectCommitEvidence(commits: ReadonlyArray<{ sha: string; message: string; author_login?: string | null }>): CommitEvidence[] {
   const out: CommitEvidence[] = [];
   for (const c of commits) {
     const seen = new Set<string>();
-    const add = (tool: string, label: string) => { if (!seen.has(tool)) { seen.add(tool); out.push({ tool, sha: c.sha, label }); } };
-    for (const p of COMMIT_PATTERNS) if (p.re.test(c.message ?? "")) add(p.tool, p.label);
-    const login = (c.author_login ?? "").trim();
-    if (login) for (const b of BOT_AUTHORS) if (b.re.test(login)) add(b.tool, b.label);
+    for (const d of commitDeclarations(c)) {
+      if (seen.has(d.tool)) continue;
+      seen.add(d.tool);
+      out.push({ tool: d.tool, sha: c.sha, label: d.label });
+    }
   }
   return out;
 }

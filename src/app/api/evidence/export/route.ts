@@ -43,6 +43,7 @@ import {
   frameworkCoverageSummary,
 } from "@/lib/controlMapping";
 import { signEd25519 } from "@/lib/exportSigning";
+import { loadChangeControl } from "@/lib/changeControlEvidence";
 
 export async function GET(req: NextRequest) {
   const auth = await verifyApiKey(req);
@@ -98,9 +99,19 @@ export async function GET(req: NextRequest) {
   const [owners, remediations] = await Promise.all([loadControlOwners(db, auth.org_id, fw.framework_id), loadRemediations(db, auth.org_id, fw.framework_id)]);
   const gapReport = buildGapReport(coverage!.controls, owners, remediations, now.toISOString().slice(0, 10));
 
+  // How changes were controlled in the period (lib/changeControlEvidence.ts). Complete or nothing: if the audit log or
+  // the sign-offs can't be read in full, no package is signed.
+  let changeControl;
+  try {
+    changeControl = await loadChangeControl(db, auth.org_id, periodStart, periodEnd);
+  } catch (err) {
+    return safeError(err, { code: "change_control_unreadable", status: 503, message: "Could not read the full audit log and sign-offs for this period. Please try again." });
+  }
+
   // Build the canonical export document.
   const pkg = {
-    export_version:    "1.1",
+    // 1.2 adds change_control.
+    export_version:    "1.2",
     // What the signature covers: this whole document except `cryptographic_verification`, serialised as canonical
     // JSON (object keys sorted at every level, no whitespace). Version 1.0 signed only top-level scalars.
     signature_scheme:  "canonical-json-sorted-keys",
@@ -169,6 +180,11 @@ export async function GET(req: NextRequest) {
       payload:      e["payload"],
       timestamp:    e["created_at"],
     })),
+
+    // ── Change control ────────────────────────────────────────────────────
+    // Signed sign-offs and their keys, the policy in force and its changes, exceptions in force, and the whole audit
+    // chain with its signed checkpoints. scripts/verify-evidence-export.cjs checks all of it offline.
+    change_control: changeControl,
   };
 
   // ── Cryptographic signature ───────────────────────────────────────────────
@@ -201,6 +217,7 @@ export async function GET(req: NextRequest) {
       period_start:     periodStart,
       period_end:       periodEnd,
       record_count:     records.length,
+      attestations:     changeControl.summary.attestations,
       signed:           !!signature,
     },
   });

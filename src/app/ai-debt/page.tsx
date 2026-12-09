@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { useScansRealtime } from "@/lib/realtime";
 import { computeReviewDebt, DEBT_WEIGHT, type DebtFinding } from "@/lib/reviewDebt";
 import { LoadingBlock } from "@/components/Loading";
+import ReviewerWorkloadPanel from "@/components/ReviewerWorkloadPanel";
 
 interface ApiViolation { id: string; file_path: string; risk_score: string; status: string; created_at: string; sla_deadline: string | null; scan_id: string;
   scans: { repo_full_name?: string; pr_number?: number | null } | Array<{ repo_full_name?: string; pr_number?: number | null }> | null }
@@ -144,6 +145,8 @@ export default function ReviewDebtPage() {
             </section>
           </>
         ))}
+
+        {!offline && <ReviewerWorkloadPanel />}
       </div>
     </AuthGuard>
   );

@@ -15,7 +15,7 @@ import { loadPolicy, evaluatePolicy, withOrgSettings, type OrgPolicy, type Polic
 import { DEFAULT_GATE, blocksMerge } from "@/lib/mergeGate";
 import type { FileResult, ScanResult, RiskLevel } from "@/types";
 import { useAttestationsRealtime } from "@/lib/realtime";
-import { authedFetch } from "@/lib/useRealData";
+import { authedFetch, isSeedMode } from "@/lib/useRealData";
 import AttestationProof from "@/components/AttestationProof";
 import { readLocalStatuses, recordLocalStatuses } from "@/lib/localStatuses";
 import { invalidateServerStatuses } from "@/lib/violationStatuses";
@@ -25,6 +25,8 @@ import Tour, { TourButton, useTour } from "@/components/tour/Tour";
 import { PR_TOUR } from "@/lib/tour";
 import { usePresence, initials } from "@/lib/presence";
 import AIAttributionBadge from "@/components/AIAttributionBadge";
+import AiProvenancePanel from "@/components/AiProvenancePanel";
+import SuggestedReviewersPanel from "@/components/SuggestedReviewersPanel";
 import { isSecuritySignal, realSeverity, realReachability, REACH_COLORS, REACH_LABEL, REACH_DESC, realRemediationUrgency, URGENCY_COLORS, URGENCY_LABEL, URGENCY_DESC } from "@/lib/signalClassification";
 import InfoTooltip from "@/components/InfoTooltip";
 import { findingMeta } from "@/lib/findingCatalog";
@@ -2048,6 +2050,10 @@ function PRDetailContent() {
             </div>
           </div>
         )}
+
+        {scan?.ai_provenance && <AiProvenancePanel provenance={scan.ai_provenance} />}
+
+        {scan?.scan_id && !isSeedMode() && <SuggestedReviewersPanel scanId={scan.scan_id} />}
 
         {/* ── Reviewer identity bar ───────────────────────────────────────── */}
         {scan && (

@@ -200,6 +200,17 @@ function AiAttribution() {
         <li>Validation covers TypeScript/JavaScript only; other languages use the same signals without a labelled check.</li>
       </ul>
       <p>Policies can flag files above an AI-percentage threshold for review; by default that does not block a merge on its own.</p>
+      <h2>Declared AI provenance</h2>
+      <p>Separately from the estimate, each pull-request scan records what the commits themselves <em>declare</em> about AI use, and grades each declaration by what GitHub can vouch for:</p>
+      <ul>
+        <li><strong>Verified</strong> — the commit was made by the tool&apos;s own bot account (for example the Copilot coding agent) and GitHub verified its signature.</li>
+        <li><strong>Signed</strong> — a declaration (a <code>Co-authored-by</code> trailer, a &quot;Generated with&quot; line, or an <code>AI-Assisted</code> trailer) in a commit whose signature GitHub verified.</li>
+        <li><strong>Unsigned</strong> — the same declaration in an unsigned commit: stated, but not provable.</li>
+      </ul>
+      <p>Teams can declare explicitly with a commit trailer:</p>
+      <Code>{`AI-Assisted: cursor, claude
+AI-Assisted: none`}</Code>
+      <p>Declarations and the files they cover are shown on the review page and included in the signed Trust Record. A commit with no declaration may still contain AI-written code; only the first 50 commits of a pull request are examined.</p>
     </>
   );
 }
@@ -209,6 +220,10 @@ function PrIntegration() {
     <>
       <h2>Check run</h2>
       <p>On GitHub, each scan posts a check run named <code>TrustLedger AI Governance</code> to the pull request; on GitLab and Bitbucket the result is posted as a commit or build status. The check run&apos;s summary lists the files by risk, and the pull-request comment and the review page carry each finding with its line, trace and suggested fix.</p>
+      <h2>One-click fixes</h2>
+      <p>When a finding on a line the pull request added has a mechanical fix, TrustLedger posts it as a GitHub <em>suggested change</em> the reviewer can apply with one click: turning TLS certificate verification back on where it was switched off (Python&apos;s <code>verify</code>, Node&apos;s <code>rejectUnauthorized</code>, Go&apos;s <code>InsecureSkipVerify</code>) and replacing MD5/SHA-1 with SHA-256. A suggestion is only made when the fix is the same one-line rewrite every time; everything else keeps its written advice in the pull-request comment. Each suggestion is posted once, as a comment-only review that never approves or blocks, and at most 10 per push.</p>
+      <h2>Suggested reviewers</h2>
+      <p>For each file that blocks the merge and isn&apos;t signed off, the review page suggests up to three reviewers who are allowed to sign off its risk level: its <code>CODEOWNERS</code> first (read from the default branch, as GitHub does, so a pull request can&apos;t route itself), then people who signed off the same file or directory in the last 180 days, favouring those with less open assigned work. The pull request&apos;s author is never suggested. Reviewers and admins can request the review on GitHub in one click; the request is written to the audit log. The Review debt page shows each reviewer&apos;s open work, overdue items and recent sign-offs, to rebalance queues; it is not a measure of anyone&apos;s performance.</p>
       <h2>Merge gate</h2>
       <p>The merge gate decides which unattested files block the merge. Organisations choose in Settings whether CRITICAL files, HIGH files, or both block; by default both do. It fails closed: if the setting cannot be read, files block. Files that do not block still need review — their findings stay open, they just do not hold the merge. To enforce it, make the check a required status check in your branch protection rules.</p>
       <h2>Clearing a block</h2>
@@ -256,6 +271,8 @@ function Attestation() {
       <p>An attestation is bound to the file&apos;s <strong>content hash</strong>. A later scan of byte-identical content — a new push that did not touch the file, or the same file in another pull request of the repository — inherits the attestation. If the file changes, the hash changes and the old attestation does not cover it: the file must be attested again. Attestations cannot be edited or deleted.</p>
       <h2>Verifying records</h2>
       <p>Trust Records and audit-log exports are signed with Ed25519. The public key is at <a href="/.well-known/trustledger-export-signing-key">/.well-known/trustledger-export-signing-key</a>; the signed content is the canonical JSON of the document&apos;s <code>record</code> (keys sorted at every level, no whitespace). <code>scripts/verify-trust-record.mjs</code> in the repository verifies a document offline, without trusting TrustLedger. The audit log&apos;s hash chain can be verified from the Audit page.</p>
+      <h2>Auditor evidence package</h2>
+      <p>The compliance evidence export (one framework, one period) also carries a <code>change_control</code> section: every sign-off in the period with its signed payload and the public keys to check it, the merge gate and each repository&apos;s <code>.trustledger.yml</code>, every policy change and exception (accepted risk, false positive) in force during the period, and the organisation&apos;s whole audit chain with its signed checkpoints. The package is signed as a whole. <code>scripts/verify-evidence-export.cjs export.json [trusted-key.pem] [--keys keys.json]</code> checks it offline: the package signature, each attestation&apos;s signature, the audit chain and checkpoints, and that every policy and exception event listed is unchanged in that chain. The export fails rather than ship a partial period if the audit log can&apos;t be read in full. It is evidence of what TrustLedger recorded, not a compliance verdict.</p>
     </>
   );
 }

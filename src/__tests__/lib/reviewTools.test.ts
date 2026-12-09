@@ -2,6 +2,7 @@ import { runScan, analyzeFile } from "@/lib/scanner";
 import { toStoredIndicators } from "@/lib/indicatorStorage";
 import { buildTrustRecord, signTrustRecord, signingKeyId, checkTrustRecord, TRUST_RECORD_SCHEMA, type TrustRecordInput } from "@/lib/trustRecord";
 import { buildPrSecuritySummary } from "@/lib/prSecuritySummary";
+import { buildAiProvenance } from "@/lib/aiProvenance";
 import { buildRuleCatalog } from "@/lib/ruleCatalog";
 import { DATA_FLOW_LANGUAGES } from "@/lib/ruleLanguages";
 import { FINDING_CATALOG } from "@/lib/findingCatalog";
@@ -44,6 +45,19 @@ describe("Trust Record verification", () => {
     expect(checkTrustRecord("not an object", "k1")).toBe("malformed");
     expect(checkTrustRecord(signed("k1"), undefined)).toBe("not_configured");
     expect(checkTrustRecord({ record, signature: { algorithm: "HMAC-SHA256", value: "zz", key_id: signingKeyId("k1") } }, "k1")).toBe("tampered");
+  });
+  it("declared AI provenance is in the signed record, so editing it is detected; absent means null", () => {
+    expect(record.ai_provenance).toBeNull();
+    const ai_provenance = buildAiProvenance([{ sha: "c1", message: "x\n\nAI-Assisted: cursor", verified: true }], { commitFiles: new Map([["c1", ["a.ts"]]]) });
+    const withProv = buildTrustRecord({ ...input, ai_provenance });
+    expect(withProv.ai_provenance).toEqual({
+      commits_examined: 1, commits_truncated: false, ai_commits: 1, human_declared_commits: [],
+      declarations: [{ commit: "c1", tool: "cursor", strength: "signed", sources: ["ai_assisted_trailer"], files: ["a.ts"] }],
+    });
+    const doc = { record: withProv, signature: { algorithm: "HMAC-SHA256", value: signTrustRecord(withProv, "k1"), key_id: signingKeyId("k1") } };
+    expect(checkTrustRecord(doc, "k1")).toBe("valid");
+    const forged = { ...withProv, ai_provenance: { ...withProv.ai_provenance!, declarations: [{ ...withProv.ai_provenance!.declarations[0], strength: "verified" as const }] } };
+    expect(checkTrustRecord({ ...doc, record: forged }, "k1")).toBe("tampered");
   });
   it("the key id identifies a key without revealing it", () => {
     expect(signingKeyId("k1")).toMatch(/^[0-9a-f]{16}$/);

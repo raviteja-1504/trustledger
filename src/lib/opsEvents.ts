@@ -13,7 +13,7 @@ export type OpsEventKind =
   | "webhook.received" | "webhook.ignored"
   | "scan.queued" | "scan.enqueue_failed" | "scan.started" | "scan.skipped" | "scan.superseded"
   | "scan.files_fetched" | "scan.completed" | "scan.failed" | "scan.dep_invalidation"
-  | "checkrun.updated" | "checkrun.failed"
+  | "checkrun.updated" | "checkrun.failed" | "pr.fix_suggestions"
   | "api.error"
   | "pipeline.stuck" | "audit.checkpoint_refused"
   | "audit.write_failed" | "scan.job_dead" | "integration.gave_up";

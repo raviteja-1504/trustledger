@@ -16,6 +16,7 @@ import { allRows } from "@/lib/allRows";
 import { countOpenBlocking, loadGate } from "@/lib/mergeGate";
 import { buildTrustRecord, buildTrustRecordSignature } from "@/lib/trustRecord";
 import type { ScanHealth } from "@/lib/scanHealth";
+import { readStoredProvenance, type AiProvenance } from "@/lib/aiProvenance";
 import type { FileIndicator } from "@/types";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       .eq("id", params.id).eq("org_id", auth.org_id).single();
     if (!scan) return NextResponse.json({ error: "scan_not_found" }, { status: 404 });
 
-    const [{ data: files }, { data: atts }, blocking, { data: org }, triage, health] = await Promise.all([
+    const [{ data: files }, { data: atts }, blocking, { data: org }, triage, health, aiProvenance] = await Promise.all([
       // Paged (lib/allRows.ts): the signed record of a 1,242-file scan listed only 1000 files.
       allRows((f, t) => db.from("scan_files").select("file_path, risk_score, ai_percentage, indicators")
         .eq("scan_id", scan.id).eq("org_id", auth.org_id).order("file_path", { ascending: true }).range(f, t)),
@@ -43,6 +44,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       loadTriage(db, auth.org_id, scan.repo_full_name),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (db.from("scans") as any).select("health").eq("id", scan.id).single().then((r: { data?: { health?: ScanHealth | null } | null }) => r?.data?.health ?? null, () => null),
+      // Separate read: a database without the column (migration 20261211) still exports the record, with ai_provenance null.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (db.from("scans") as any).select("ai_provenance").eq("id", scan.id).eq("org_id", auth.org_id).single().then((r: { data?: { ai_provenance?: unknown } | null }) => readStoredProvenance(r?.data?.ai_provenance), () => null),
     ]);
 
     const generated_at = new Date().toISOString();
@@ -66,6 +70,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       triage,
       open_blocking_violations: blocking ?? 0,
       generated_at,
+      ai_provenance: aiProvenance as AiProvenance | null,
     });
 
     // Public-key (Ed25519) when EXPORT_SIGNING_PRIVATE_KEY is set, so auditors verify independently; otherwise

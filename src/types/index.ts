@@ -1,4 +1,5 @@
 import type { AttributionResult } from "@/lib/aiAttribution";
+import type { AiProvenance } from "@/lib/aiProvenance";
 import type { TraceStep } from "@/lib/taint/taintCore";
 import type { DataFlowEvidence } from "@/lib/dataFlowEvidence";
 import type { FixSuggestion } from "@/lib/scanner";
@@ -131,6 +132,8 @@ export interface ScanResult {
   timestamp: string;
   evidence_breakdown?: EvidenceBreakdown;
   ai_tooling?: AIToolingArtifact[];
+  /** What the PR's commits declare about AI use (lib/aiProvenance.ts); null when not recorded. */
+  ai_provenance?: AiProvenance | null;
   // Set when attestation's automatic GitHub check-run flip-to-success
   // failed after a retry (see src/lib/attestation.ts) -- the PR page shows
   // a "GitHub status update failed — Retry" banner when this is non-null.

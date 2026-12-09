@@ -55,7 +55,8 @@ export type AuditEventType =
   | "member_sessions_revoked"
   | "org_deletion_requested" | "org_deletion_cancelled" | "org_deletion_started" | "org_deleted"
   | "audit_forks_reviewed"
-  | "repo_policy_changed";
+  | "repo_policy_changed"
+  | "reviewer_requested";
 
 /**
  * Events that must be on record: an action that changes who can do what, how the product is configured, what leaves it, or

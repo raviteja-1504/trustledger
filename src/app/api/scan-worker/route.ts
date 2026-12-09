@@ -22,6 +22,9 @@ import {
   getCommitDiff,
   listRepoTree,
   compareCommits,
+  getCommitFiles,
+  listPullReviewCommentBodies,
+  postPullReviewComments,
   fetchFileContents,
   updateCheckRun,
   buildCheckSummary,
@@ -39,6 +42,11 @@ import { toStoredIndicators } from "@/lib/indicatorStorage";
 import { safeEqual } from "@/lib/safeEqual";
 import { internalSecret } from "@/lib/internalSecret";
 import { detectCommitEvidence, type CommitEvidence } from "@/lib/aiTools";
+import { aiCommitShas, buildAiProvenance, type AiProvenance, type ProvenanceCommit } from "@/lib/aiProvenance";
+import { buildFixSuggestions, postedMarkers } from "@/lib/prFixSuggestions";
+
+/** PR commits read per scan (one page). A PR with more is marked `commits_truncated` in its AI provenance. */
+const PR_COMMITS_PAGE = 50;
 import { unapprovedToolsInScan, shadowAiCheckMarkdown } from "@/lib/shadowAi";
 import { loadPolicy, loadTriage as loadShadowTriage, notifyUnapprovedTools } from "@/lib/shadowAiStore";
 import { writeAuditLog } from "@/lib/audit";
@@ -409,18 +417,34 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
     let gitLog: string | undefined;
     // AI tools that signed this PR's commits (co-author trailers, bot authors) -- Shadow AI's strongest evidence.
     let commitEvidence: CommitEvidence[] = [];
+    // What the commits declare about AI use, graded by signature (aiProvenance.ts); null when the commits couldn't be read.
+    let aiProvenance: AiProvenance | null = null;
     try {
       const commitsRes = await fetch(
-        `https://api.github.com/repos/${repoFullName}/pulls/${prNumber}/commits?per_page=50`,
+        `https://api.github.com/repos/${repoFullName}/pulls/${prNumber}/commits?per_page=${PR_COMMITS_PAGE}`,
         { headers: { Authorization: `token ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } },
       );
       if (commitsRes.ok) {
         const commits = await commitsRes.json() as Array<{
           sha: string;
-          commit: { author: { name: string; email: string; date: string }; message: string };
-          author?: { login?: string } | null;
+          commit: { author: { name: string; email: string; date: string }; message: string; verification?: { verified?: boolean } | null };
+          author?: { login?: string; type?: string } | null;
         }>;
         commitEvidence = detectCommitEvidence(commits.map(c => ({ sha: c.sha, message: c.commit.message, author_login: c.author?.login ?? null })));
+        try {
+          const provCommits: ProvenanceCommit[] = commits.map(c => ({
+            sha: c.sha, message: c.commit.message, author_login: c.author?.login ?? null,
+            author_type: c.author?.type ?? null, verified: c.commit.verification?.verified === true,
+          }));
+          const commitFiles = new Map<string, string[]>();
+          await Promise.all(aiCommitShas(provCommits).map(async sha => {
+            const files = await getCommitFiles(token, owner, repoName, sha);
+            if (files) commitFiles.set(sha, files);
+          }));
+          aiProvenance = buildAiProvenance(provCommits, {
+            truncated: commits.length >= PR_COMMITS_PAGE, commitFiles, prPaths: new Set(prFiles.map(f => f.filename)),
+          });
+        } catch { /* provenance is best-effort: the scan goes on without it */ }
         // Format: "%H|%an|%ae|%at|%G?|%s"  (G? = GPG status, use N = no sig)
         gitLog = commits.map(c => {
           const ts = Math.floor(new Date(c.commit.author.date).getTime() / 1000);
@@ -540,6 +564,13 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           await (db.from("scans") as any).update({ health: result.health ?? null, telemetry: telemetryWithRepro }).eq("id", scan.id);
         } catch { /* best-effort */ }
+        // AI provenance: its own best-effort write, so a database without the column (migration 20261211) loses only this.
+        if (aiProvenance) {
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await (db.from("scans") as any).update({ ai_provenance: aiProvenance }).eq("id", scan.id).eq("org_id", orgId);
+          } catch { /* best-effort */ }
+        }
         if (result.telemetry) {
           logger.info("Scan telemetry", { event: "scan_telemetry", health: result.health?.status, engines_warm_ms: warm.ms, ...result.telemetry });
         }
@@ -1025,6 +1056,26 @@ ${cutByBudget} file${cutByBudget === 1 ? "" : "s"} got pattern checks only. Push
           headers: { Authorization: `token ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
           body:    JSON.stringify({ body: comment }),
         });
+      } catch { /* non-fatal */ }
+    }
+
+    // ── One-click fixes: GitHub suggested changes on lines this PR added (prFixSuggestions.ts) ──
+    if (prNumber && orgId) {
+      try {
+        const contentByPath = new Map(fileContents.map(f => [f.path, f.content]));
+        const files = result.files.flatMap(f => {
+          const content = contentByPath.get(f.file_path);
+          return content ? [{ path: f.file_path, content, findings: triage.size ? unsuppressed(f.indicators, triage) : f.indicators }] : [];
+        });
+        const posted = files.length ? await listPullReviewCommentBodies(token, owner, repoName, prNumber) : null;
+        // Unreadable existing comments: post nothing rather than risk repeating suggestions on every push.
+        const suggestions = posted ? buildFixSuggestions({ files, added: addedByPath, posted: postedMarkers(posted) }) : [];
+        if (suggestions.length > 0) {
+          const n = await postPullReviewComments(token, owner, repoName, prNumber, headSha,
+            `TrustLedger suggested ${suggestions.length === 1 ? "a fix" : `${suggestions.length} fixes`} you can apply with one click. Each is a mechanical rewrite of the flagged line; review it before committing.`,
+            suggestions);
+          void recordEvent({ kind: "pr.fix_suggestions", data: { repo: repoFullName, pr_number: prNumber, suggested: suggestions.length, posted: n } });
+        }
       } catch { /* non-fatal */ }
     }
 

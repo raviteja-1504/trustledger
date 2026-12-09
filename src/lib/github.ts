@@ -373,11 +373,12 @@ export async function listRepoTree(token: string, owner: string, repo: string, s
 
 /**
  * One file's text at `ref`. null = the file does not exist there (404); undefined = it could not be read (any other
- * failure, or over `maxBytes`) -- callers must not treat a read failure as "the file was deleted".
+ * failure, or over `maxBytes`) -- callers must not treat a read failure as "the file was deleted". An empty `ref` reads
+ * the repository's default branch (GitHub's own default).
  */
 export async function fetchRepoFile(token: string, owner: string, repo: string, path: string, ref: string, maxBytes: number): Promise<string | null | undefined> {
   try {
-    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, { headers: ghHeaders(token) });
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.split("/").map(encodeURIComponent).join("/")}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`, { headers: ghHeaders(token) });
     if (res.status === 404) { await res.body?.cancel(); return null; }
     if (!res.ok) { await res.body?.cancel(); return undefined; }
     const data = await res.json() as { type?: string; size?: number; content?: string; encoding?: string };
@@ -411,6 +412,78 @@ export async function compareCommits(token: string, owner: string, repo: string,
     }
     return { changed, removed };
   } catch { return null; }
+}
+
+/** Paths one commit changed (added, modified, removed, renamed-to). Null when it can't be read. GitHub lists up to
+ * 300 files per page; a commit larger than that is rare enough that its first page is what we record. */
+export async function getCommitFiles(token: string, owner: string, repo: string, sha: string): Promise<string[] | null> {
+  try {
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(sha)}`, { headers: ghHeaders(token) });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const data = await res.json() as { files?: Array<{ filename: string }> };
+    return Array.isArray(data.files) ? data.files.map(f => f.filename) : null;
+  } catch { return null; }
+}
+
+/** Bodies of a PR's review (line) comments, up to `maxPages` pages of 100. Null when they can't be read. */
+export async function listPullReviewCommentBodies(token: string, owner: string, repo: string, prNumber: number, maxPages = 3): Promise<string[] | null> {
+  const out: string[] = [];
+  try {
+    for (let page = 1; page <= maxPages; page++) {
+      const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${prNumber}/comments?per_page=100&page=${page}`, { headers: ghHeaders(token) });
+      if (!res.ok) { await res.body?.cancel(); return null; }
+      const data = await res.json() as Array<{ body?: string }>;
+      out.push(...data.map(c => c.body ?? ""));
+      if (data.length < 100) break;
+    }
+    return out;
+  } catch { return null; }
+}
+
+/**
+ * Posts line comments on a PR as one review (event COMMENT: it never approves or requests changes). If GitHub rejects the
+ * batch (a line no longer in the diff fails the whole review), each comment is posted on its own so the valid ones land.
+ * Returns how many were posted.
+ */
+export async function postPullReviewComments(
+  token: string, owner: string, repo: string, prNumber: number, commitSha: string, body: string,
+  comments: ReadonlyArray<{ path: string; line: number; body: string }>,
+): Promise<number> {
+  if (comments.length === 0) return 0;
+  const base = `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${prNumber}`;
+  const headers = { ...ghHeaders(token), "Content-Type": "application/json" };
+  try {
+    const res = await fetch(`${base}/reviews`, {
+      method: "POST", headers,
+      body: JSON.stringify({ commit_id: commitSha, event: "COMMENT", body, comments: comments.map(c => ({ path: c.path, line: c.line, side: "RIGHT", body: c.body })) }),
+    });
+    if (res.ok) { await res.body?.cancel(); return comments.length; }
+    await res.body?.cancel();
+    if (res.status !== 422) return 0;
+  } catch { return 0; }
+  let posted = 0;
+  for (const c of comments) {
+    try {
+      const res = await fetch(`${base}/comments`, {
+        method: "POST", headers, body: JSON.stringify({ commit_id: commitSha, path: c.path, line: c.line, side: "RIGHT", body: c.body }),
+      });
+      await res.body?.cancel();
+      if (res.ok) posted++;
+    } catch { /* skip this one */ }
+  }
+  return posted;
+}
+
+/** Asks GitHub to request a review from these users. Returns GitHub's status (201 on success; 422 when a login can't
+ * review: the PR's author, or not a collaborator), or 0 when GitHub couldn't be reached. */
+export async function requestPullReviewers(token: string, owner: string, repo: string, prNumber: number, logins: readonly string[]): Promise<number> {
+  try {
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${prNumber}/requested_reviewers`, {
+      method: "POST", headers: { ...ghHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ reviewers: logins }),
+    });
+    await res.body?.cancel();
+    return res.status;
+  } catch { return 0; }
 }
 
 // ── Check runs ────────────────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase";
 import { verifyApiKey } from "../../_middleware";
 import { analyzeFile, getFixSuggestions, CURRENT_ENGINE_VERSION, isNonAuthoredFile } from "@/lib/scanner";
 import { summarizeAIAttribution } from "@/lib/aiAttributionSummary";
+import { readStoredProvenance, type AiProvenance } from "@/lib/aiProvenance";
 import { ensureTaintEngines } from "@/lib/engineWarmup";
 import { loadTriage } from "@/lib/findingTriageStore";
 import { findingStatus, fixedSincePrevious, summarize, type FindingStatus, type PrHistory } from "@/lib/findingLifecycle";
@@ -174,6 +175,17 @@ async function loadHealth(db: ReturnType<typeof createServiceClient>, scanId: st
   }
 }
 
+/** The scan's AI provenance (aiProvenance.ts): separate and best-effort, so a database without the column still serves. */
+async function loadProvenance(db: ReturnType<typeof createServiceClient>, scanId: string, orgId: string): Promise<AiProvenance | null> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (db.from("scans") as any).select("ai_provenance").eq("id", scanId).eq("org_id", orgId).single();
+    return error || !data ? null : readStoredProvenance(data.ai_provenance);
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
@@ -308,10 +320,11 @@ export async function GET(
   // ── Lifecycle and triage (findingLifecycle.ts) ──────────────────────────────
   // Each finding's status from this PR's own scan history plus the repo's triage decisions, and the findings
   // the previous push had that this one no longer does.
-  const [history, triage, extra] = await Promise.all([
+  const [history, triage, extra, aiProvenance] = await Promise.all([
     loadPrHistory(db, org_id, scan.repo_full_name, scan.pr_number, scan.created_at, scan.id),
     loadTriage(db, org_id, scan.repo_full_name),
     loadHealth(db, scan.id),
+    loadProvenance(db, scan.id, org_id),
   ]);
   const now = new Date();
   const statuses: FindingStatus[] = [];
@@ -347,6 +360,7 @@ export async function GET(
     timestamp:           scan.created_at,
     evidence_breakdown:  scan.evidence_breakdown ?? null,
     ai_tooling:          scan.ai_tooling ?? [],
+    ai_provenance:       aiProvenance,
     check_run_sync_error: scan.check_run_sync_error ?? null,
     files: filesWithStatus,
   });
