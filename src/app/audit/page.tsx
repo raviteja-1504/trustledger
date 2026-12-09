@@ -19,6 +19,7 @@ import {
 import type { ChainVerification } from "@/lib/audit";
 import { LoadingBlock } from "@/components/Loading";
 import AuditCheckpoints from "@/components/AuditCheckpoints";
+import { controlChanges, people } from "@/lib/auditHighlights";
 
 const PAGE_SIZE = 200;
 const PERIODS = [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last 12 months"], ["all", "All time"]] as const;
@@ -116,6 +117,8 @@ export default function AuditPage() {
     const q = search.trim().toLowerCase();
     return q ? views.filter(v => [v.title, v.label, v.actor ?? "", v.repo ?? "", ...v.facts.map(f => f[1])].join(" ").toLowerCase().includes(q)) : views;
   }, [views, search]);
+  const changes = useMemo(() => controlChanges(views), [views]);
+  const who = useMemo(() => people(views), [views]);
   const byDay = useMemo(() => {
     const m = new Map<string, AuditView[]>();
     for (const v of shown) { const k = v.at.slice(0, 10); m.set(k, [...(m.get(k) ?? []), v]); }
@@ -235,6 +238,46 @@ export default function AuditPage() {
                 <p className="text-[11px] text-gray-500">SOC 2 {CATEGORY_SOC2[c].join(", ")}</p>
               </button>
             ))}
+          </section>
+        )}
+
+        {(changes.length > 0 || who.length > 0) && (
+          <section aria-label="Worth a second look" className="section-card px-5 py-4">
+            <p className="text-sm font-bold text-gray-900">Worth a second look</p>
+            <p className="text-xs text-gray-500 mt-0.5">From the {plural(views.length, "loaded entry", "loaded entries")}: changes to access, settings, integrations and evidence (what SOC 2 CC6.2 and CC8.1 testing samples), and who made them.</p>
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-5">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1.5">Control changes</p>
+                {changes.length === 0 ? <p className="text-xs text-gray-400">None in the loaded entries.</p> : (
+                  <ul className="space-y-1">
+                    {changes.slice(0, 6).map(c => (
+                      <li key={c.type}>
+                        <button onClick={() => { setCategory("all"); setType(c.type); }} className="w-full flex items-center gap-2 text-left text-xs rounded-lg px-2 py-1.5 hover:bg-gray-50" title={`Show only ${c.label.toLowerCase()}`}>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${CAT_CLS[c.category]}`}>{CATEGORY_LABEL[c.category]}</span>
+                          <span className="font-semibold text-gray-800 flex-1 min-w-0 truncate">{c.label}</span>
+                          <span className="tabular-nums text-gray-600">{c.count}×</span>
+                          <span className="text-gray-400 shrink-0">{c.people ? plural(c.people, "person", "people") : "system"} · last {fmtDay(c.latestAt)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1.5">Who</p>
+                <ul className="space-y-1">
+                  {who.map(p => (
+                    <li key={p.actor}>
+                      <button onClick={() => setActor(p.actor)} className="w-full flex items-center gap-2 text-left text-xs rounded-lg px-2 py-1.5 hover:bg-gray-50" title={`Show only ${p.actor}`}>
+                        <span className="font-semibold text-gray-800 flex-1 min-w-0 truncate">{p.actor}</span>
+                        <span className="tabular-nums text-gray-500">{plural(p.total, "entry", "entries")}</span>
+                        {p.controlChanges > 0 && <span className="font-bold text-amber-700">{p.controlChanges} control change{p.controlChanges === 1 ? "" : "s"}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </section>
         )}
 

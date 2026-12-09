@@ -53,3 +53,27 @@ describe("Billing limits", () => {
     expect(rates.getByText("1 rescan of the same pull request per minute")).toBeInTheDocument();
   });
 });
+
+describe("Billing: when it resets and when scans run out", () => {
+  const fakeNow = () => jest.useFakeTimers({ now: new Date("2026-11-08T12:00:00Z"), doNotFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "nextTick", "setImmediate", "queueMicrotask"] });
+  afterEach(() => jest.useRealTimers());
+
+  it("names the reset date and, at this pace, the day scans run out", async () => {
+    fakeNow();
+    usage = { scans_this_month: 400 };
+    render(<BillingPage />);
+    expect(await screen.findByText(/^Resets on .*\(in 23 days\)$/)).toBeInTheDocument();
+    expect(screen.getByTestId("scan-pace")).toHaveTextContent(/^At this month's pace \(about 1600 scans\), the 1000 run out around .*, before the reset\.$/);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("with every scan used, says what happens to new pushes until the reset", async () => {
+    fakeNow();
+    usage = { scans_this_month: 1000 };
+    render(<BillingPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("All 1000 scans for this month are used.");
+    expect(alert).toHaveTextContent(/New pushes aren't scanned until .*\(in 23 days\)\. Their pull requests get a neutral TrustLedger check/);
+    expect(screen.queryByTestId("scan-pace")).toBeNull();
+  });
+});

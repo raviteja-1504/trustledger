@@ -75,6 +75,15 @@ describe("your own organisation (everyone)", () => {
     expect(usage.getAllByRole("link", { name: "See usage" })[0]).toHaveAttribute("href", "/billing");
   });
 
+  it("says when this month's scans will run out at the current pace", async () => {
+    jest.useFakeTimers({ now: new Date("2026-10-05T12:00:00Z"), doNotFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "nextTick", "setImmediate", "queueMicrotask"] });
+    try {
+      respond([org("org-a", "Acme", { is_current: true, scans_this_month: 2 })]);
+      await renderPage();
+      expect(screen.getByTestId("scan-pace")).toHaveTextContent(/^On pace for about 14 scans this month: the 3 run out around .*2026\.$/);
+    } finally { jest.useRealTimers(); }
+  });
+
   it("a load failure says so and can be retried", async () => {
     fetchMock.mockRejectedValueOnce(new Error("Server unavailable"));
     respond([org("org-a", "Acme", { is_current: true })]);

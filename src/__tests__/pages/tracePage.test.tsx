@@ -1,7 +1,7 @@
 /**
  * Trace page: health tiles, timelines, search, and the "migration not run yet" notice.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const authedFetch = jest.fn();
 jest.mock("@/lib/useRealData", () => ({ authedFetch: (...a: unknown[]) => authedFetch(...a) }));
@@ -39,6 +39,24 @@ it("searching opens the matching trace's timeline", async () => {
   expect(await screen.findByText("Scan failed")).toBeInTheDocument();
   expect(screen.getByText(/GitHub returned 502/)).toBeInTheDocument();
   expect(screen.getByText("4.2 s")).toBeInTheDocument();
+});
+
+it("lists the stuck scans, groups repeated failures, and says where a failed trace stopped and what to do", async () => {
+  const t2 = { ...trace, trace_id: "t2", repo: "o/web", pr_number: 8, events: trace.events.map(e => ({ ...e, trace_id: "t2", message: e.message && "GitHub returned 503" })) };
+  const t3 = { ...trace, trace_id: "t3", pr_number: 9, events: [{ ...trace.events[0], trace_id: "t3", kind: "scan.enqueue_failed", level: "error", message: "queue down" }] };
+  authedFetch.mockResolvedValue({ health: health(), traces: [trace, t2, t3] });
+  render(<TracePage />);
+  const stuck = await screen.findByRole("region", { name: "Stuck scans list" });
+  expect(stuck).toHaveTextContent("o/api #9queued 40 min ago");
+  const fails = screen.getByRole("region", { name: "Common failures" });
+  const rows = within(fails).getAllByRole("listitem").map(li => li.textContent);
+  expect(rows).toEqual(["2×Scan failedGitHub returned #o/api, o/webopen them", "1×Couldn't queue scanqueue downo/apiopen it"]);
+  fireEvent.click(within(fails).getAllByRole("button", { name: "open them" })[0]);
+  const dx = screen.getAllByTestId("diagnosis");
+  expect(dx).toHaveLength(2);
+  expect(dx[0]).toHaveTextContent("Stopped at: Scan failed");
+  expect(dx[0]).toHaveTextContent("slowest step: Scan failed (4.2 s)");
+  expect(dx[0]).toHaveTextContent("Next: The scanner stopped with an error");
 });
 
 it("says when step-by-step events aren't being stored yet", async () => {

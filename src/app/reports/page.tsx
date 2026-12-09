@@ -30,6 +30,8 @@ type EvidenceFrameworkId = EvidenceFramework["id"];
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
+import { openControls, periodCheck } from "@/lib/reportReadiness";
+
 const BASE_URL = "";
 
 const FRAMEWORKS = ["SOC 2", "ISO 27001", "PCI DSS", "AI governance"] as const;
@@ -1336,6 +1338,9 @@ function ReportsContent() {
   }
 
   const def = FW[fw];
+  const period = useMemo(() => periodCheck(reportHistory ?? [], API_FRAMEWORK_ID[fw], start, end), [reportHistory, fw, start, end]);
+  const open = useMemo(() => (evidence ? openControls(evidence.controls) : null), [evidence]);
+  const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
   return (
     <AuthGuard>
@@ -1473,6 +1478,40 @@ function ReportsContent() {
                   </div>
                 )}
               </div>
+            )}
+
+            {/* What an auditor notices before reading the controls */}
+            {!dataError && period && (
+              <section aria-label="Before you send it" className="section-card p-4 space-y-2">
+                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Before you send it</p>
+                <ul className="space-y-1.5 text-[11px] leading-snug text-gray-600">
+                  {period.duplicateOf && <li>A {fw} report for exactly this period was already signed on {period.duplicateOf}.</li>}
+                  {period.previous && period.gapDays > 0 && (
+                    <li className="text-amber-800">
+                      <strong>{period.gapDays} day{period.gapDays === 1 ? "" : "s"} not covered</strong> between your last {fw} report (ended {period.previous.end}) and this one.{" "}
+                      <button onClick={() => setStart(dayAfter(period.previous!.end))} className="font-bold underline hover:no-underline">Start on {dayAfter(period.previous.end)}</button>
+                    </li>
+                  )}
+                  {period.previous && period.gapDays === 0 && !period.duplicateOf && <li>Continues your last {fw} report ({period.previous.start} → {period.previous.end}) with no gap.</li>}
+                  {period.shortForType2 && <li className="text-amber-800">{period.days}-day period: SOC 2 Type II periods are usually at least 3 months.</li>}
+                  {open && open.length === 0 && <li className="text-emerald-700">Every control has evidence for this period.</li>}
+                  {open && open.length > 0 && (
+                    <li>
+                      <span>{open.length} control{open.length === 1 ? "" : "s"} will show as failing or partial:</span>
+                      <ul className="mt-1 space-y-1">
+                        {open.slice(0, 4).map(c => (
+                          <li key={c.control_id} className="flex gap-1.5">
+                            <span className="w-2 h-2 mt-1 rounded-full shrink-0" style={{ background: STATUS_STYLE[c.status].border }} />
+                            <span><strong className="text-gray-800">{c.control_id}</strong> {c.control_name}{c.gap ? ` — ${c.gap}` : ""}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {open.length > 4 && <p className="mt-1 text-gray-400">and {open.length - 4} more</p>}
+                      <Link href="/compliance" className="mt-1 inline-block font-bold text-indigo-600 hover:underline">Close the gaps →</Link>
+                    </li>
+                  )}
+                </ul>
+              </section>
             )}
 
             {/* Generate button -- downloads the real, signed PDF from /api/report */}

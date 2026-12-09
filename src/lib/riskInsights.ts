@@ -49,6 +49,7 @@ export interface RiskInsights {
   oldest: { id: string; title: string; days: number } | null;
   byRepo: Exposure[];                   // most exposed first, top 5
   byCategory: Exposure[];
+  byOwner: Exposure[];                  // who carries it ("unassigned" included), top 5
   focus: FocusItem[];                   // up to 5, most urgent first
 }
 
@@ -120,6 +121,7 @@ export function computeInsights(risks: readonly RiskItem[], now = new Date()): R
     oldest: oldest ? { id: oldest.r.id, title: oldest.r.title, days: oldest.d } : null,
     byRepo: exposure(active, r => r.repo).slice(0, 5),
     byCategory: exposure(active, r => r.category as RiskCategory),
+    byOwner: exposure(active, r => r.owner || "unassigned").slice(0, 5),
     focus,
   };
 }

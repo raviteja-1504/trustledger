@@ -17,6 +17,7 @@ import { authedFetch, isSeedMode } from "@/lib/useRealData";
 import { useAuth } from "@/lib/auth";
 import { relativeTime, formatDateOnly, useTimezone } from "@/lib/timezone";
 import { AI_TOOLS, type AiTool } from "@/lib/aiTools";
+import { pendingDecisions, toolReach } from "@/lib/shadowAiReach";
 import { buildDetections, summarize, approvalOf, type Detection, type ShadowSummary, type ShadowStatus, type ScanRow } from "@/lib/shadowAi";
 
 interface Policy { allowed: string[]; updated_at?: string; updated_by?: string | null }
@@ -85,6 +86,9 @@ export default function ShadowAIPage() {
   const approved = useMemo(() => detections.filter(d => d.tier === "explicit" && d.approval === "approved"), [detections]);
   const hints = useMemo(() => detections.filter(d => d.tier === "hint"), [detections]);
   const s = data?.summary;
+  const reach = useMemo(() => toolReach(detections), [detections]);
+  const reachOf = useMemo(() => new Map(reach.map(r => [r.tool, r])), [reach]);
+  const decisions = useMemo(() => pendingDecisions(reach), [reach]);
 
   async function savePolicy() {
     setSaving(true); setError(null);
@@ -241,6 +245,9 @@ export default function ShadowAIPage() {
                 <th className="px-3 py-2 font-semibold text-right">Open violations</th>
                 <th className="px-3 py-2 font-semibold text-right">Accepted</th>
                 <th className="px-5 py-2 font-semibold text-right">Resolved</th>
+                <th className="px-3 py-2 font-semibold text-right">Developers</th>
+                <th className="px-3 py-2 font-semibold text-right">Repos</th>
+                <th className="px-5 py-2 font-semibold">First seen</th>
               </tr></thead>
               <tbody>
                 {s.by_tool.map(t => {
@@ -258,12 +265,39 @@ export default function ShadowAIPage() {
                       <td className={`px-3 py-2.5 text-right tabular-nums font-bold ${(t.open ?? t.violations) ? "text-rose-600" : "text-gray-400"}`}>{t.open ?? t.violations}</td>
                       <td className={`px-3 py-2.5 text-right tabular-nums ${t.accepted ? "font-bold text-sky-700" : "text-gray-400"}`}>{t.accepted ?? 0}</td>
                       <td className={`px-5 py-2.5 text-right tabular-nums ${t.resolved ? "font-bold text-green-700" : "text-gray-400"}`}>{t.resolved ?? 0}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{reachOf.get(t.tool)?.developers ?? "—"}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{reachOf.get(t.tool)?.repos ?? "—"}</td>
+                      <td className="px-5 py-2.5 text-xs text-gray-500 whitespace-nowrap">
+                        {reachOf.get(t.tool) ? relativeTime(reachOf.get(t.tool)!.firstSeen) : "—"}
+                        {reachOf.get(t.tool)?.isNew && <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">New</span>}
+                      </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+        )}
+
+        {/* Tools that need a policy decision, most widely used first */}
+        {decisions.length > 0 && (
+          <section aria-label="Decisions waiting" className="animate-fade-up section-card p-5">
+            <p className="text-sm font-black text-gray-900">Decisions waiting</p>
+            <p className="text-xs text-gray-500 mt-0.5">Tools nobody has approved that people are already using. The more developers on a tool, the more it is a policy decision (approve it with rules, or plan the move off it) rather than a one-off violation.</p>
+            <ul className="mt-3 space-y-2">
+              {decisions.slice(0, 5).map(r => (
+                <li key={r.tool} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-gray-100 px-3 py-2 text-xs">
+                  <span className="font-bold text-gray-900">{r.label}</span>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${APPROVAL_STYLE[r.approval].cls}`}>{APPROVAL_STYLE[r.approval].label}</span>
+                  <span className="text-gray-600">{`${r.developers} developer${r.developers === 1 ? "" : "s"} · ${r.repos} repo${r.repos === 1 ? "" : "s"} · ${r.pullRequests} PR${r.pullRequests === 1 ? "" : "s"}`}</span>
+                  {r.isNew && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">New this week</span>}
+                  {canEditPolicy && !demo && policy && (
+                    <button onClick={() => void approveTool(r.tool)} className="ml-auto px-2.5 py-1 text-[11px] font-bold rounded-lg bg-green-50 text-green-700 border border-green-200 hover:bg-green-100">Approve {r.label}</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {/* Violations */}

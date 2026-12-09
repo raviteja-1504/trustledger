@@ -3,7 +3,7 @@
  * up, rate limit, permission, render failure); a failed data load shows an error, never placeholder repos.
  */
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { DashboardData } from "@/types";
 
 jest.mock("@/components/AuthGuard", () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
@@ -11,12 +11,13 @@ jest.mock("@/components/BrandLogo", () => ({ BrandWordmark: () => null }));
 const push = jest.fn();
 jest.mock("next/navigation", () => ({ useSearchParams: () => null, useRouter: () => ({ push }) }));
 let role = "admin";
+let history: unknown[] = [];
 jest.mock("@/lib/auth", () => ({ useAuth: () => ({ profile: { org_id: "org-1", org_name: "Acme", email: "ada@acme.test", role } }) }));
 jest.mock("@/lib/useRealData", () => ({
   isSeedMode: () => false,
   authedFetch: jest.fn(async (url: string) => {
     if (url.startsWith("/api/settings")) return { org: { pci_applicable: true } };
-    if (url.startsWith("/api/report/history")) return { reports: [] };
+    if (url.startsWith("/api/report/history")) return { reports: history };
     if (url.startsWith("/api/violation-status")) return { overrides: {} };
     if (url.startsWith("/api/evidence/collect")) throw new Error("not needed");
     return {};
@@ -56,6 +57,7 @@ const generateButton = () => screen.findByRole("button", { name: /Generate Signe
 beforeEach(() => {
   dashFails = false;
   role = "admin";
+  history = [];
   push.mockClear();
   (api.generateReport as jest.Mock).mockClear();
   (URL as unknown as { createObjectURL: unknown }).createObjectURL = jest.fn(() => "blob:x");
@@ -120,6 +122,21 @@ describe("Reports page", () => {
     expect(screen.getByText("Change-Management Register (A.8.32)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "AI governance" }));
     expect(screen.queryByText(/Change-Management Register/)).toBeNull();
+  });
+
+  it("before sending: a gap after the last report for the framework is named and can be closed in one click", async () => {
+    const d = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    history = [
+      { id: "h1", framework: "SOC2", period_start: `${d(-200)}T00:00:00Z`, period_end: `${d(-60)}T23:59:59Z`, generated_by_email: null, signature: "s", created_at: `${d(-59)}T00:00:00Z` },
+      { id: "h2", framework: "ISO27001", period_start: `${d(-60)}T00:00:00Z`, period_end: `${d(-40)}T23:59:59Z`, generated_by_email: null, signature: "s", created_at: `${d(-39)}T00:00:00Z` },
+    ];
+    render(<ReportsPage />);
+    const box = await screen.findByRole("region", { name: "Before you send it" }, { timeout: 10_000 });
+    await waitFor(() => expect(box).toHaveTextContent(/days not covered between your last SOC 2 report \(ended \d{4}-\d{2}-\d{2}\)/));
+    expect(box).toHaveTextContent("SOC 2 Type II periods are usually at least 3 months");
+    fireEvent.click(within(box).getByRole("button", { name: `Start on ${d(-59)}` }));
+    await waitFor(() => expect(box).toHaveTextContent("Continues your last SOC 2 report"));
+    expect(box).not.toHaveTextContent("not covered");
   });
 
   it("a failed data load shows an error, not placeholder repositories", async () => {

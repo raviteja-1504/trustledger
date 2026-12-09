@@ -24,6 +24,7 @@ import { EXPIRY_CHOICES } from "@/lib/findingLifecycle";
 import { buildApiSecurityReport, type ApiSecurityFinding, type ApiSecurityReport, type InventoryEndpoint } from "@/lib/api/apiSecurityReport";
 import { apiInsights, choicesFor, RESOLUTION_CHOICES, type ApiResolutionChoice, type Resolution } from "@/lib/api/apiResolution";
 import { LoadingBlock } from "@/components/Loading";
+import { inventoryDrift, sensitiveUnprotected, SENSITIVE_LABEL } from "@/lib/api/apiInventoryDrift";
 
 const METHOD_STYLE: Record<string, string> = {
   GET: "bg-sky-100 text-sky-700", POST: "bg-emerald-100 text-emerald-700", PUT: "bg-amber-100 text-amber-800", PATCH: "bg-amber-100 text-amber-800",
@@ -184,6 +185,10 @@ export default function ApiSecurityPage() {
     return !q || [e.method, e.path, e.file, e.repo, e.framework].join(" ").toLowerCase().includes(q);
   }), [report, repo, auth, method, source, search, show]); // eslint-disable-line react-hooks/exhaustive-deps
   const insights = useMemo(() => (report ? apiInsights(scope ? { ...report, endpoints: report.endpoints.filter(e => e.repo === repo), repos: [scope] } : report) : null), [report, scope, repo]);
+  const inScope = useMemo(() => (report?.endpoints ?? []).filter(e => repo === "all" || e.repo === repo), [report, repo]);
+  const sensitive = useMemo(() => sensitiveUnprotected(inScope), [inScope]);
+  const drift = useMemo(() => inventoryDrift(inScope), [inScope]);
+  const focus = (r: string, path: string) => { setRepo(r); setSearch(path); setAuth("all"); setMethod("all"); setSource("all"); setShow("open"); };
   const endpointKeys = useMemo(() => new Set((report?.endpoints ?? []).map(e => e.key).filter(Boolean)), [report]);
   const narrowed = repo !== "all" || sev !== "all" || auth !== "all" || method !== "all" || source !== "all" || search !== "" || show !== "open";
   const clear = () => { setRepo("all"); setSev("all"); setAuth("all"); setMethod("all"); setSource("all"); setSearch(""); setShow("open"); };
@@ -278,6 +283,55 @@ export default function ApiSecurityPage() {
                     <button onClick={() => setRepo(insights.weakestRepo!.repo)} className="mt-2 text-xs font-bold text-indigo-600 hover:text-indigo-800">Open this repository →</button>
                   </div>
                 )}
+              </section>
+            )}
+
+            {sensitive.length > 0 && (
+              <section aria-label="Sensitive routes with no auth" className="section-card border-l-4 border-l-rose-500 px-5 py-4">
+                <p className="text-sm font-black text-gray-900">{sensitive.length} sensitive route{sensitive.length === 1 ? "" : "s"} with no auth visible</p>
+                <p className="mt-0.5 text-[11px] text-gray-500">Admin and internal tools, credentials, payments and bulk data exports, judged by the path. Protect each one, or resolve it if a gateway or app-wide middleware already does.</p>
+                <ul className="mt-3 space-y-1.5">
+                  {sensitive.slice(0, 6).map(e => (
+                    <li key={e.key} className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">{SENSITIVE_LABEL[e.sensitive]}</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-black ${METHOD_STYLE[e.method] ?? METHOD_STYLE.ANY}`}>{e.method}</span>
+                      <button onClick={() => focus(e.repo, e.path)} className="font-mono font-semibold text-gray-800 hover:text-indigo-600 break-all text-left">{e.path}</button>
+                      <span className="text-gray-400 break-all">{e.repo} · {e.file}:{e.line}</span>
+                    </li>
+                  ))}
+                </ul>
+                {sensitive.length > 6 && <p className="mt-2 text-[11px] text-gray-400">and {sensitive.length - 6} more</p>}
+              </section>
+            )}
+
+            {drift.length > 0 && (
+              <section aria-label="Inventory drift" className="section-card px-5 py-4">
+                <p className="text-sm font-black text-gray-900">Code and OpenAPI spec disagree</p>
+                <p className="mt-0.5 text-[11px] text-gray-500">In repositories with a spec: endpoints the code serves that the spec doesn&apos;t document (nobody tests them against the contract), and documented operations no scanned code serves (stale docs, or a route served from somewhere else).</p>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-xs">
+                    <thead><tr className="border-b border-gray-100 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                      <th className="py-2 pr-3">Repository</th><th className="px-3 py-2">Not in the spec</th><th className="py-2 pl-3">In the spec only</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-gray-50 align-top">
+                      {drift.map(d => (
+                        <tr key={d.repo}>
+                          <td className="py-2 pr-3 font-bold text-gray-800 break-all">{d.repo}</td>
+                          {[d.undocumented, d.specOnly].map((list, i) => (
+                            <td key={i} className={i === 0 ? "px-3 py-2" : "py-2 pl-3"}>
+                              {list.length === 0 ? <span className="text-gray-300">none</span> : (
+                                <>
+                                  <span className={`font-black ${i === 0 ? "text-amber-700" : "text-gray-700"}`}>{list.length}</span>
+                                  <span className="ml-1.5 font-mono text-gray-500 break-all">{list.slice(0, 3).map(e => `${e.method} ${e.path}`).join(" · ")}{list.length > 3 ? ` +${list.length - 3}` : ""}</span>
+                                </>
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             )}
 

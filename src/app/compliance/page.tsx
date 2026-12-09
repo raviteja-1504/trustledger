@@ -24,6 +24,7 @@ import {
 } from "@/lib/controlEvidence";
 import { REGISTER_CONTROL } from "@/lib/changeRegisterShared";
 import ControlGaps from "@/components/ControlGaps";
+import { complianceLeverage } from "@/lib/complianceLeverage";
 
 type FrameworkId = FrameworkDef["id"];
 type PageTab = "controls" | "map" | "exceptions" | "gaps";
@@ -141,6 +142,7 @@ export default function CompliancePage() {
     () => checks ? Object.fromEntries(visible.map(f => [f.id, evaluateFramework(f, checks)])) as Record<FrameworkId, ReturnType<typeof evaluateFramework>> : null,
     [checks, visible]);
   const controls = results?.[fw.id] ?? null;
+  const leverage = useMemo(() => checks ? complianceLeverage(visible, checks) : [], [checks, visible]);
 
   const openExceptions = (fwId: FrameworkId, controlId?: string) =>
     exceptions.filter(e => normalizeFrameworkId(e.framework_id) === fwId && e.status !== "resolved" && (!controlId || e.control_id === controlId));
@@ -311,6 +313,33 @@ export default function CompliancePage() {
             </details>
           )}
         </div>
+
+        {/* ── Fix once, close many ── */}
+        {leverage.length > 0 && (
+          <section aria-label="Fix once, close many" className="animate-fade-up section-card px-5 py-4">
+            <p className="text-sm font-black text-gray-900">Fix once, close many</p>
+            <p className="mt-0.5 text-[11px] text-gray-500">Each check backs controls in several frameworks. These are the gaps holding back the most controls across {visible.map(f => f.short).join(", ")}.</p>
+            <ol className="mt-3 grid gap-3 md:grid-cols-2">
+              {leverage.slice(0, 4).map(l => {
+                const fws = [...new Set(l.affected.map(a => a.short))];
+                return (
+                  <li key={l.check.key} className="rounded-xl border border-gray-100 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-black text-gray-900">{l.check.label}</span>
+                      <StatusBadge status={l.check.status} />
+                    </div>
+                    <p className="mt-1 text-[11px] text-gray-600">
+                      Holds back <strong className="text-gray-900">{l.affected.length} control{l.affected.length === 1 ? "" : "s"}</strong> across {fws.join(", ")}
+                      {l.clears > 0 && <> · fixing it alone gives evidence for <strong className="text-emerald-700">{l.clears}</strong></>}
+                    </p>
+                    {l.check.gaps[0] && <p className="mt-1 text-[11px] text-gray-500">{l.check.gaps[0]}</p>}
+                    <Link href={l.href} className="mt-2 inline-block text-xs font-bold text-indigo-600 hover:text-indigo-800">Work on it →</Link>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
 
         {/* ── Tabs ── */}
         <div className="animate-fade-up flex items-center gap-1 bg-gray-100 p-0.5 rounded-xl w-fit" role="tablist">

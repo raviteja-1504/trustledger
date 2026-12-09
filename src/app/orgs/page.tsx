@@ -16,6 +16,7 @@ import { formatDateOnly, relativeTime, useTimezone } from "@/lib/timezone";
 import { authedFetch, isSeedMode } from "@/lib/useRealData";
 import { useAuth } from "@/lib/auth";
 import { planLimits } from "@/lib/limits";
+import { monthPace } from "@/lib/usagePace";
 import {
   HEALTH_LABEL, HEALTH_TIP, filterOrgs, orgAttention, orgHealth, portfolioTotals, scanTrend, sortOrgs,
   type ListedOrg, type OrgHealth, type OrgMetrics, type OrgSortKey,
@@ -57,6 +58,7 @@ function OrgCard({ org, tz }: { org: OrgView; tz: string }) {
   const trend = scanTrend(org.scans_30d, org.scans_prev_30d);
   const lim = planLimits(org.plan);
   const lastScan = org.last_scan ? relativeTime(org.last_scan, tz) : "Never";
+  const pace = monthPace(org.scans_this_month, lim.scans, new Date());
 
   return (
     <article data-testid={`org-${org.slug}`} className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -102,7 +104,14 @@ function OrgCard({ org, tz }: { org: OrgView; tz: string }) {
       )}
 
       <div className="grid gap-4 border-t border-gray-100 bg-gray-50/60 px-5 py-3.5 sm:grid-cols-3" aria-label={`${org.name}: plan usage`}>
-        <LimitMeter compact label="Scans this month" noun="scans" used={org.scans_this_month} limit={lim.scans} upgradeHref={org.is_current ? "/billing" : null} />
+        <div>
+          <LimitMeter compact label="Scans this month" noun="scans" used={org.scans_this_month} limit={lim.scans} upgradeHref={org.is_current ? "/billing" : null} />
+          {pace?.runsOutOn && (
+            <p data-testid="scan-pace" className="mt-1 text-[11px] text-amber-700">
+              On pace for about {pace.projected} scans this month: the {lim.scans} run out around {formatDateOnly(pace.runsOutOn, tz)}.
+            </p>
+          )}
+        </div>
         <LimitMeter compact label="Repositories" noun="repositories" used={org.repo_count} limit={lim.repos} upgradeHref={org.is_current ? "/billing" : null} />
         <LimitMeter compact label="Members" noun="members" used={org.member_count} limit={lim.members} upgradeHref={org.is_current ? "/billing" : null} />
       </div>

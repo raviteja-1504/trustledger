@@ -38,3 +38,17 @@ it("Integrations: no invented GitHub stats or 'Connected' badge when stats fail 
   expect(screen.getAllByText(/Linear/).length).toBeGreaterThan(0);
   expect(screen.queryByText(/^GitLab$/)).toBeNull();
 });
+
+it("Policies: says what the policy means in practice, and lists unsaved changes until saved or discarded", async () => {
+  render(<SettingsPage />);
+  expect(screen.getByRole("region", { name: "In practice" })).toHaveTextContent(/can't merge until/);
+  expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Strict/ }));
+  const bar = screen.getByRole("region", { name: "Unsaved changes" });
+  expect(bar).toHaveTextContent("Block merges on MEDIUM: off → on");
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Strict/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Save now" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull());
+});

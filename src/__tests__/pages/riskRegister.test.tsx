@@ -142,6 +142,32 @@ describe("RiskRegisterPage", () => {
     expect(rowIds()).toEqual(["DR-HIGH"]);
   });
 
+  it("register hygiene names the gaps an auditor checks; one click lists those risks", async () => {
+    setup();
+    render(<RiskRegisterPage />);
+    const h = await screen.findByRole("region", { name: "Register hygiene" });
+    expect(within(h).getAllByRole("listitem").map(li => li.textContent)).toEqual([
+      expect.stringMatching(/^1High or critical with no owner/), expect.stringMatching(/^1High or critical with no due date/), expect.stringMatching(/^1Mitigating, residual not scored/),
+    ]);
+    const btn = within(h).getByRole("button", { name: /Mitigating, residual not scored/ });
+    fireEvent.click(btn);
+    expect(rowIds()).toEqual(["DR-HIGH"]);
+    expect(btn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(btn);
+    expect(rowIds()).toHaveLength(3);
+    fireEvent.click(btn);
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(rowIds()).toHaveLength(3);
+  });
+
+  it("exposure by owner filters to that owner", async () => {
+    setup();
+    render(<RiskRegisterPage />);
+    await screen.findByText("Vendor risk");
+    fireEvent.click(screen.getByTitle("Filter to bo"));
+    expect(rowIds()).toEqual(["MR-1"]);
+  });
+
   it("changing the owner saves owner_email (the column), not 'owner'", async () => {
     setup();
     render(<RiskRegisterPage />);

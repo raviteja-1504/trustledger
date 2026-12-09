@@ -82,6 +82,23 @@ describe("Rule catalog page", () => {
     expect(rows()).toEqual(["Admin/Database Port Open to the Internet", "Hardcoded Secret", "SQL Injection"]);
   });
 
+  it("ranks the fixes worth making first; one click clears the filters and opens that rule", async () => {
+    mockFetch.mockImplementation(async (url: string) => url.includes("usage=1")
+      ? { rules, scope: "org", usage: { "hardcoded-secret": { files: 3, repos: 2 }, "sql-injection": { files: 1, repos: 1, new: 1 } } }
+      : { rules }) as never;
+    render(<RulesPage />);
+    const plan = await screen.findByRole("region", { name: "Best fixes for the effort" });
+    // SQL injection: critical 10 x (1 + 1 new) / medium 2 = 10; the secret: unknown severity 1 x 3 / 2 = 1.5
+    expect(within(plan).getAllByRole("listitem").map(li => li.textContent)).toEqual([
+      "1criticalSQL Injection · 1 file in 1 repo (1 new)",
+      "2Hardcoded Secret · 3 files in 2 repos",
+    ]);
+    fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "high" } });
+    fireEvent.click(within(plan).getAllByRole("button")[0]);
+    expect(screen.getByLabelText("Severity")).toHaveValue("all");
+    expect(screen.getByText("Use bound parameters.")).toBeInTheDocument();
+  });
+
   it("a #rule-id link opens that rule", async () => {
     withUsage();
     window.location.hash = "#sql-injection";

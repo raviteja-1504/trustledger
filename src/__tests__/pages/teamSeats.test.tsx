@@ -47,3 +47,15 @@ it("is not shown to people who cannot invite", async () => {
   expect(screen.queryByRole("progressbar", { name: "Team seats" })).toBeNull();
   expect(authedFetch.mock.calls.some(c => c[0] === "/api/billing")).toBe(false);
 });
+
+it("admins get an access review of the member list; others don't", async () => {
+  serve(10);
+  const { unmount } = render(<TeamPage />);
+  const review = await screen.findByRole("region", { name: "Access review" });
+  expect(review).toHaveTextContent("Nobody can sign off high-risk code");      // five developers
+  unmount();
+  canManageUsers = false;
+  render(<TeamPage />);
+  await screen.findAllByText(/member/i);
+  expect(screen.queryByRole("region", { name: "Access review" })).toBeNull();
+});

@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { contactEmail } from "@/lib/contacts";
 import { LimitMeter } from "@/components/Limits";
 import { RATE_CAPS, rateText } from "@/lib/limits";
+import { monthPace, nextReset } from "@/lib/usagePace";
 
 interface UsageData {
   org:    { name: string; plan: string; member_since: string };
@@ -53,6 +54,11 @@ function BillingContent() {
   const features  = featuresOf(data.limits);
   const since     = formatDateOnly(new Date(data.org.member_since), getSavedTimezone());
   const period    = formatDateOnly(new Date(data.period.start), getSavedTimezone());
+  const now       = new Date();
+  const reset     = nextReset(now);
+  const resetText = `${formatDateOnly(reset.at, getSavedTimezone())} (in ${reset.days} day${reset.days === 1 ? "" : "s"})`;
+  const scansOut  = data.limits.scans >= 0 && data.usage.scans_this_month >= data.limits.scans;
+  const pace      = monthPace(data.usage.scans_this_month, data.limits.scans, now);
 
   return (
     <AuthGuard>
@@ -84,12 +90,19 @@ function BillingContent() {
           </div>
         </div>
 
+        {scansOut && (
+          <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-900">
+            <p className="font-bold">All {data.limits.scans} scans for this month are used.</p>
+            <p className="mt-1">New pushes aren&apos;t scanned until {resetText}. Their pull requests get a neutral TrustLedger check saying why, and merging isn&apos;t blocked. Viewing and signing off existing scans still works.</p>
+          </div>
+        )}
+
         {/* Usage this month */}
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-5">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-black text-gray-900">Usage — {period}</h3>
-              <p className="text-xs text-gray-400 mt-0.5">Resets on the 1st of each month</p>
+              <p className="text-xs text-gray-400 mt-0.5">Resets on {resetText}</p>
             </div>
             <div className="grid grid-cols-2 gap-3 text-center">
               <div>
@@ -104,7 +117,14 @@ function BillingContent() {
           </div>
 
           <div className="space-y-4">
-            <LimitMeter label="Scans this month" noun="scans" used={data.usage.scans_this_month} limit={data.limits.scans} />
+            <div>
+              <LimitMeter label="Scans this month" noun="scans" used={data.usage.scans_this_month} limit={data.limits.scans} />
+              {pace?.runsOutOn && (
+                <p data-testid="scan-pace" className="mt-1 text-xs text-amber-700">
+                  At this month&apos;s pace (about {pace.projected} scans), the {data.limits.scans} run out around {formatDateOnly(pace.runsOutOn, getSavedTimezone())}, before the reset.
+                </p>
+              )}
+            </div>
             <LimitMeter label="Attestations this month" noun="attestations" used={data.usage.attestations_this_month} limit={data.limits.attestations} />
             <LimitMeter label="Active repositories" noun="repositories" used={data.usage.repos_active} limit={data.limits.repos} />
             <LimitMeter label="Team members" noun="members" used={data.usage.members} limit={data.limits.members} />

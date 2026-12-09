@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import { formatDateTime, formatDateOnly, relativeTime, useTimezone, getSavedTimezone } from "@/lib/timezone";
 import { authedFetch } from "@/lib/useRealData";
@@ -10,6 +10,7 @@ import { ROLE_LABELS, ROLE_COLORS, ROLE_DESCRIPTIONS, type UserRole } from "@/li
 import { BUILTIN_PERMISSIONS, PERMISSION_KEYS, PERMISSION_LABELS } from "@/lib/permissions";
 import { LimitMeter } from "@/components/Limits";
 import { usePlanLimits } from "@/lib/usePlanLimits";
+import { accessReview } from "@/lib/teamAccessReview";
 
 interface CustomRole { id: string; name: string }
 
@@ -181,6 +182,8 @@ export default function TeamPage() {
     members: members.filter(m => m.role === role),
   })).filter(g => g.members.length > 0);
 
+  const findings = useMemo(() => accessReview(members, new Set(Object.keys(assignments))), [members, assignments]);
+
   return (
     <AuthGuard>
       <div className="max-w-4xl mx-auto space-y-6 pb-12">
@@ -197,6 +200,26 @@ export default function TeamPage() {
         {/* Invite form — admins only */}
         {isAdmin && plan && (
           <div className="animate-fade-up section-card p-5"><LimitMeter label="Team seats" noun="members" used={Math.max(members.length, plan.usage.members)} limit={plan.limits.members} /></div>
+        )}
+        {isAdmin && !loading && !error && members.length > 0 && (
+          <section aria-label="Access review" className="animate-fade-up section-card p-5">
+            <div className="flex items-center gap-2">
+              <p className="font-bold text-gray-900 text-sm">Access review</p>
+              {findings.length === 0 && <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">Nothing to fix</span>}
+            </div>
+            <p className="text-xs text-gray-400 mt-0.5">What a periodic access review (SOC 2 CC6.2, ISO 27001 A.5.18) looks for in this list.</p>
+            {findings.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {findings.map(f => (
+                  <li key={f.key} className={`rounded-xl border px-3 py-2.5 text-xs ${f.tone === "bad" ? "border-rose-200 bg-rose-50/60" : "border-amber-200 bg-amber-50/50"}`}>
+                    <p className={`font-bold ${f.tone === "bad" ? "text-rose-800" : "text-amber-900"}`}>{f.title}</p>
+                    <p className="text-gray-600 mt-0.5">{f.detail}</p>
+                    {f.emails.length > 0 && <p className="text-gray-500 mt-1 break-all">{f.emails.slice(0, 5).join(", ")}{f.emails.length > 5 ? ` +${f.emails.length - 5} more` : ""}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
         {isAdmin && (
           <form onSubmit={invite} className="animate-fade-up section-card p-5 space-y-4">

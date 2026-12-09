@@ -4,7 +4,7 @@ import { ApiAccessTab } from "@/components/settings/ApiAccessTab";
 import DeleteOrganisation from "@/components/settings/DeleteOrganisation";
 import MfaPolicy from "@/components/settings/MfaPolicy";
 import ScanQueue from "@/components/settings/ScanQueue";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import clsx from "clsx";
 import { api } from "@/lib/api";
 import { authedFetch } from "@/lib/useRealData";
@@ -19,6 +19,7 @@ import {
   loadPolicy,
   savePolicy,
 } from "@/lib/policy";
+import { policyChanges, policyInPractice } from "@/lib/policyChanges";
 import RepositoriesTab from "@/components/settings/RepositoriesTab";
 import {
   useRole,
@@ -367,6 +368,13 @@ function PoliciesTab({ policy, setPolicy }: {
           );
         })}
       </div>
+
+      <section aria-label="In practice" className="rounded-2xl border border-indigo-100 bg-indigo-50/40 px-5 py-4">
+        <p className="text-xs font-black uppercase tracking-widest text-indigo-700">In practice</p>
+        <ul className="mt-2 space-y-1 text-sm text-gray-700 list-disc pl-5">
+          {policyInPractice(policy).map(l => <li key={l}>{l}</li>)}
+        </ul>
+      </section>
 
       {/* Merge gates */}
       <SectionCard
@@ -2231,6 +2239,15 @@ export default function SettingsPage() {
     const tz = useTimezone();
   const [tab,    setTab]    = useState<Tab>(TABS[0].key);
   const [policy, setPolicy] = useState<OrgPolicy>(DEFAULT_POLICY);
+  // The policy as last loaded or saved: what "unsaved changes" are measured against.
+  const [savedPolicy, setSavedPolicy] = useState<OrgPolicy>(DEFAULT_POLICY);
+  const changes = useMemo(() => policyChanges(savedPolicy, policy), [savedPolicy, policy]);
+  useEffect(() => {
+    if (changes.length === 0) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changes.length]);
   const [saved,  setSaved]  = useState(false);
   const { profile } = useAuth();
   const orgName = useOrgName();
@@ -2243,6 +2260,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setPolicy(loadPolicy());
+    setSavedPolicy(loadPolicy());
     // Sync real org settings into policy if authenticated
     if (profile?.org_id) {
       authedFetch<{ org: {
@@ -2278,6 +2296,7 @@ export default function SettingsPage() {
             teams_webhook:           res.org.teams_webhook ?? "",
           };
           setPolicy(realPolicy);
+          setSavedPolicy(realPolicy);
           savePolicy(realPolicy);
         })
         .catch(() => {});
@@ -2315,6 +2334,7 @@ export default function SettingsPage() {
         return;
       }
     }
+    setSavedPolicy(policy);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -2348,6 +2368,20 @@ export default function SettingsPage() {
           </button>
         </div>
         {saveError && <p role="alert" className="text-sm font-semibold text-rose-700 -mt-3">Not saved: {saveError}</p>}
+        {changes.length > 0 && (
+          <section aria-label="Unsaved changes" className="sticky top-2 z-10 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-bold text-amber-900">{changes.length} unsaved change{changes.length === 1 ? "" : "s"}</p>
+              <div className="flex items-center gap-2">
+                <button onClick={() => setPolicy(savedPolicy)} className="px-3 py-1.5 text-xs font-semibold text-amber-900 hover:underline">Discard</button>
+                <button onClick={handleSave} className="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-600 text-white hover:bg-amber-700">Save now</button>
+              </div>
+            </div>
+            <ul className="mt-1.5 space-y-0.5 text-xs text-amber-900">
+              {changes.map(c => <li key={c.label}>{c.label}: <span className="text-amber-700">{c.from}</span> → <strong>{c.to}</strong></li>)}
+            </ul>
+          </section>
+        )}
 
         {/* Tab bar — horizontal scroll on mobile */}
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5 -mx-1 px-1">

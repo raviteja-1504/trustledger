@@ -10,6 +10,7 @@ import { authedFetch, isSeedMode } from "@/lib/useRealData";
 import { useAuth } from "@/lib/auth";
 import SLATrendChart, { type SLATrendPoint } from "@/components/SLATrendChart";
 import type { DashboardData } from "@/types";
+import { breachForecast, byOwner } from "@/lib/slaInsights";
 
 // The dashboard's default period: the SLA set is each repo's latest scan in it, as the dashboard's breach count is.
 const SLA_PERIOD_DAYS = 90;
@@ -141,7 +142,7 @@ export default function SLAPage() {
     if (repoFilter !== "all")   list = list.filter(i => i.repo === repoFilter);
     if (search) {
       const q = search.toLowerCase();
-      list = list.filter(i => i.file_path.toLowerCase().includes(q) || (i.repo ?? "").toLowerCase().includes(q));
+      list = list.filter(i => i.file_path.toLowerCase().includes(q) || (i.repo ?? "").toLowerCase().includes(q) || (i.assigned_email ?? "").toLowerCase().includes(q));
     }
     return [...list].sort((a, b) => {
       if (sortBy === "risk")  return (SLA_HOURS[a.risk_score] ?? 99) - (SLA_HOURS[b.risk_score] ?? 99) || b.hours_overdue - a.hours_overdue;
@@ -156,6 +157,8 @@ export default function SLAPage() {
   const compliance = items.length > 0 ? Math.round((onTrack.length / items.length) * 100) : 100;
   const avgOverdueHrs = overdue.length > 0 ? Math.round(overdue.reduce((s,i)=>s+i.hours_overdue,0) / overdue.length) : 0;
   const severelyOverdue = items.filter(i => i.hours_overdue > 24).length;
+  const forecast = breachForecast(items);
+  const owners = byOwner(items);
 
   function exportCSV() {
     const rows = [
@@ -238,6 +241,43 @@ export default function SLAPage() {
           <div className="animate-fade-up flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 text-xs font-semibold text-rose-700">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
             Average overdue item is {avgOverdueHrs}h past its SLA deadline
+          </div>
+        )}
+
+        {(forecast.some(b => b.count > 0) || owners.length > 0) && (
+          <div className="animate-fade-up grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section aria-label="Breach forecast" className="section-card p-5">
+              <p className="font-bold text-gray-900 text-sm">Coming due</p>
+              <p className="text-xs text-gray-400 mt-0.5">Deadlines still ahead, by when they turn overdue if nobody acts</p>
+              <div className="mt-4 grid grid-cols-3 gap-3">
+                {forecast.map(b => (
+                  <div key={b.key} className={`rounded-xl px-3 py-2.5 ${b.key === "6h" && b.count ? "bg-rose-50" : b.count ? "bg-amber-50" : "bg-gray-50"}`}>
+                    <p className={`text-2xl font-black tabular-nums ${b.key === "6h" && b.count ? "text-rose-600" : b.count ? "text-amber-700" : "text-gray-300"}`}>{b.count}</p>
+                    <p className="text-[11px] font-semibold text-gray-500">{b.label}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section aria-label="By owner" className="section-card p-5">
+              <p className="font-bold text-gray-900 text-sm">Who owns the deadline</p>
+              <p className="text-xs text-gray-400 mt-0.5">Overdue and due within a day, per assignee. Click a name to see their files.</p>
+              {owners.length === 0 ? <p className="mt-4 text-sm text-gray-400">Nothing overdue or due within a day.</p> : (
+                <ul className="mt-3 divide-y divide-gray-50">
+                  {owners.slice(0, 6).map(o => (
+                    <li key={o.owner ?? "-"} className="flex items-center justify-between gap-3 py-2 text-sm">
+                      {o.owner
+                        ? <button onClick={() => { setSearch(o.owner!); setFilter("all"); }} className="min-w-0 text-left font-semibold text-gray-800 hover:text-indigo-600 break-all">{o.owner}</button>
+                        : <span className="font-bold text-rose-700">Unassigned</span>}
+                      <span className="shrink-0 text-xs tabular-nums text-gray-500">
+                        {o.overdue > 0 && <span className="font-bold text-rose-600">{o.overdue} overdue</span>}
+                        {o.overdue > 0 && o.dueSoon > 0 && " · "}
+                        {o.dueSoon > 0 && <span className="font-semibold text-amber-700">{o.dueSoon} due within a day</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         )}
 

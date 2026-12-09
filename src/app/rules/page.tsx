@@ -17,6 +17,7 @@ import { authedFetch } from "@/lib/useRealData";
 import { CONFIDENCE_LABEL, CONFIDENCE_DESC, type ConfidenceLevel } from "@/lib/confidence";
 import type { CatalogRule, RuleDetection } from "@/lib/ruleCatalog";
 import { appliesToOptions, DEFAULT_VIEW, fileHref, groupByRepo, viewRules, type RuleLocation, type RuleUsage, type RuleView } from "@/lib/ruleUsage";
+import { fixPlan } from "@/lib/ruleFixPlan";
 import { cweUrl, EFFORT_LABEL, fixSteps, guidanceFor, relatedRules, SEVERITY_GUIDANCE, verifySteps } from "@/lib/ruleGuidance";
 
 const DETECTION_LABEL: Record<RuleDetection, string> = { "data-flow": "Data flow", configuration: "Configuration", pattern: "Pattern" };
@@ -79,6 +80,8 @@ export default function RulesPage() {
       compared: all.some(r => u[r.id]?.compared),
     };
   }, [rules, u]);
+  const plan = useMemo(() => (usage && rules ? fixPlan(rules, usage) : []), [rules, usage]);
+  const openRule = (id: string) => { setView(p => ({ ...DEFAULT_VIEW, sort: p.sort })); setNewOnly(false); setOpen(id); requestAnimationFrame(() => document.getElementById(`rule-${id}`)?.scrollIntoView?.({ block: "center" })); };
   const narrowed = JSON.stringify(view) !== JSON.stringify({ ...DEFAULT_VIEW, sort: view.sort }) || newOnly;
 
   return (
@@ -104,6 +107,26 @@ export default function RulesPage() {
               tone={stats.newFiles ? "bad" : undefined} tip="Files where a rule fires now and did not in the repository's previous scan. A repository with only one scan has nothing to compare with." />
             <Stat label="Fixed since last scan" value={usage ? (stats.compared ? String(stats.fixedFiles) : "—") : "—"} sub={stats.compared ? "files no longer flagged" : "No earlier scan to compare with"} tone={stats.fixedFiles ? "good" : undefined}
               tip="Files where a rule fired in the previous scan and no longer fires." />
+          </section>
+        )}
+
+        {plan.length > 0 && (
+          <section aria-label="Best fixes for the effort" className="rounded-2xl border border-gray-100 bg-white px-4 py-3">
+            <p className="text-sm font-bold text-gray-900">Best fixes for the effort</p>
+            <p className="text-xs text-gray-500 mt-0.5">Rules firing in your code, ranked by severity × files (new ones count double) ÷ how much work the fix is. One fix pattern, applied everywhere it fires.</p>
+            <ol className="mt-2 space-y-1">
+              {plan.map((p, i) => (
+                <li key={p.rule.id}>
+                  <button onClick={() => openRule(p.rule.id)} className="w-full flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-gray-50">
+                    <span className="w-4 font-black text-gray-300 tabular-nums">{i + 1}</span>
+                    {p.rule.severity && <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ${SEV_STYLE[p.rule.severity]}`}>{p.rule.severity}</span>}
+                    <span className="font-semibold text-gray-900">{`${p.rule.title} · ${plural(p.files, "file")} in ${plural(p.repos, "repo")}${p.newFiles ? ` (${p.newFiles} new)` : ""}`}</span>
+                    {p.effort && <span className="text-gray-400">{EFFORT_LABEL[p.effort]}</span>}
+                    {p.quickWin && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">Quick win</span>}
+                  </button>
+                </li>
+              ))}
+            </ol>
           </section>
         )}
 

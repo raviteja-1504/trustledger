@@ -4,10 +4,11 @@
  * Trace — what happened to a scan or a request, step by step (admins and security reviewers).
  * Search by owner/repo#PR, an error reference a user was shown, a scan / delivery ID, or a trace ID.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
 import { authedFetch } from "@/lib/useRealData";
+import { diagnose, failurePatterns } from "@/lib/traceInsights";
 
 interface TraceEvent {
   id: number; created_at: string; trace_id: string; kind: string; level: string; message: string | null;
@@ -54,7 +55,11 @@ function HealthTile({ label, value, hint, tone }: { label: string; value: number
   );
 }
 
+const label = (kind: string) => KIND_LABEL[kind] ?? (kind === "stuck" ? "Stuck in the pipeline" : kind);
+const elapsed = (ms: number) => ms < 1000 ? `${ms} ms` : ms < 120_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60_000)} min`;
+
 function TraceCard({ t, open, onToggle }: { t: Trace; open: boolean; onToggle: () => void }) {
+  const dx = diagnose(t);
   return (
     <div className="section-card overflow-hidden">
       <button type="button" onClick={onToggle} aria-expanded={open}
@@ -66,6 +71,12 @@ function TraceCard({ t, open, onToggle }: { t: Trace; open: boolean; onToggle: (
       </button>
       {open && (
         <div className="border-t border-gray-100">
+          {dx && (
+            <div data-testid="diagnosis" className="px-4 sm:px-5 py-2.5 bg-rose-50/50 border-b border-rose-100 text-xs text-gray-700">
+              <p>{`Stopped at: ${label(dx.stoppedAt)}${dx.elapsedMs != null ? ` · ran ${elapsed(dx.elapsedMs)}` : ""}${dx.slowest ? ` · slowest step: ${label(dx.slowest.kind)} (${elapsed(dx.slowest.ms)})` : ""}`}</p>
+              {dx.nextStep && <p className="mt-0.5 font-semibold text-gray-900">{`Next: ${dx.nextStep}`}</p>}
+            </div>
+          )}
           <ol className="divide-y divide-gray-50">
             {t.events.map(e => (
               <li key={e.id} className="px-4 sm:px-5 py-2.5 flex items-start gap-3">
@@ -117,6 +128,8 @@ export default function TracePage() {
   }, []);
   useEffect(() => { load(""); }, [load]);
 
+  const patterns = useMemo(() => failurePatterns(traces ?? []), [traces]);
+  const show = (ids: string[]) => setOpen(new Set(ids));
   const toggle = (id: string) => setOpen(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   return (
@@ -150,6 +163,38 @@ export default function TracePage() {
         </form>
 
         {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+
+        {health && health.stuck_scans.length > 0 && !submitted && (
+          <section className="section-card p-4 space-y-2" aria-label="Stuck scans list">
+            <p className="text-sm font-bold text-gray-900">Scans stuck in the pipeline</p>
+            <ul className="space-y-1">
+              {health.stuck_scans.slice(0, 8).map(s => (
+                <li key={s.trace_id} className="text-xs text-gray-600 font-mono flex flex-wrap gap-x-3">
+                  <span>{s.repo ?? "?"}{s.pr_number ? ` #${s.pr_number}` : ""}</span><span>queued {s.minutes} min ago</span>
+                  <button type="button" className="text-indigo-500 hover:underline" onClick={() => { setQuery(s.trace_id); setSubmitted(s.trace_id); load(s.trace_id); }}>trace</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {patterns.length > 0 && !submitted && (
+          <section className="section-card p-4 space-y-2" aria-label="Common failures">
+            <p className="text-sm font-bold text-gray-900">What went wrong</p>
+            <p className="text-xs text-gray-500">Failures below grouped by the step that failed and its message, so one cause reads as one problem.</p>
+            <ul className="space-y-1.5">
+              {patterns.slice(0, 6).map(p => (
+                <li key={`${p.kind} ${p.message}`} className="flex flex-wrap items-baseline gap-x-3 text-xs">
+                  <span className="font-black tabular-nums text-rose-700">{p.count}×</span>
+                  <span className="font-semibold text-gray-900">{label(p.kind)}</span>
+                  {p.message && <span className="font-mono text-gray-500 break-all">{p.message}</span>}
+                  {p.repos.length > 0 && <span className="text-gray-400">{p.repos.slice(0, 3).join(", ")}{p.repos.length > 3 ? ` +${p.repos.length - 3}` : ""}</span>}
+                  <button type="button" onClick={() => show(p.traceIds)} className="text-indigo-500 hover:underline">open {p.count === 1 ? "it" : "them"}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {health && health.undelivered_webhooks.length > 0 && !submitted && (
           <section className="section-card p-4 space-y-2" aria-label="Unprocessed webhooks">

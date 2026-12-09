@@ -25,6 +25,7 @@ import { CAPS, limitStatus } from "@/lib/limits";
 import { patchDataWithAttestations } from "@/lib/trustScore";
 import { deriveRisks, mergeRisks, riskPatchToDb, type PersistedRisk, type RiskCategory, type RiskItem, type RiskStatus, type TreatmentType } from "@/lib/riskRegister";
 import { computeInsights, daysUntil, inherent, levelOf, residual, type FocusItem, type RiskLevel } from "@/lib/riskInsights";
+import { registerHygiene, type HygieneKey } from "@/lib/riskHygiene";
 
 interface Basis { repos: number; highCriticalFiles: number; attestedFiles: number; closedWithoutAttestation: number; waitingFiles: number; latestScanAt: string | null }
 interface Register {
@@ -193,6 +194,7 @@ export default function RiskRegisterPage() {
   const [owner, setOwner] = useState("all");
   const [repo, setRepo] = useState("all");
   const [cell, setCell] = useState<[number, number] | null>(null);
+  const [hygieneKey, setHygieneKey] = useState<HygieneKey | null>(null);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"score" | "due">("score");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -238,6 +240,11 @@ export default function RiskRegisterPage() {
   const risks = useMemo(() => reg?.risks ?? [], [reg]);
   const canEdit = reg ? reg.canEdit : permissions.canTriage;
   const ins = useMemo(() => computeInsights(risks), [risks]);
+  const hygiene = useMemo(() => registerHygiene(risks), [risks]);
+  const hygieneIds = useMemo(() => {
+    const c = hygieneKey && hygiene.find(h => h.key === hygieneKey);
+    return c ? new Set(c.ids) : null;
+  }, [hygiene, hygieneKey]);
   const ownerChoices = useMemo(() => [...new Set(["unassigned", ...owners, ...risks.map(r => r.owner)])], [owners, risks]);
   const repos = useMemo(() => [...new Set(risks.map(r => r.repo).filter((r): r is string => !!r))].sort(), [risks]);
 
@@ -249,6 +256,7 @@ export default function RiskRegisterPage() {
       && (owner === "all" || r.owner === owner)
       && (repo === "all" || r.repo === repo)
       && (!cell || (r.likelihood === cell[0] && r.impact === cell[1]))
+      && (!hygieneIds || hygieneIds.has(r.id))
       && (!q || [r.title, r.description, r.id, r.related_cve ?? "", r.related_cwe ?? "", r.repo ?? ""].join(" ").toLowerCase().includes(q)));
     const now = new Date();
     return list.sort((a, b) => {
@@ -261,10 +269,10 @@ export default function RiskRegisterPage() {
       }
       return inherent(b) - inherent(a) || a.id.localeCompare(b.id);
     });
-  }, [risks, status, category, owner, repo, cell, search, sortBy]);
+  }, [risks, status, category, owner, repo, cell, hygieneIds, search, sortBy]);
 
-  const filtersOn = status !== "active" || category !== "all" || owner !== "all" || repo !== "all" || cell != null || search !== "";
-  const clearFilters = () => { setStatus("active"); setCategory("all"); setOwner("all"); setRepo("all"); setCell(null); setSearch(""); };
+  const filtersOn = status !== "active" || category !== "all" || owner !== "all" || repo !== "all" || cell != null || hygieneIds != null || search !== "";
+  const clearFilters = () => { setStatus("active"); setCategory("all"); setOwner("all"); setRepo("all"); setCell(null); setHygieneKey(null); setSearch(""); };
 
   /** Change a risk: shown at once, saved, and put back with a message if it can't be saved. */
   async function edit(id: string, patch: Partial<PersistedRisk>) {
@@ -432,8 +440,34 @@ export default function RiskRegisterPage() {
             <Tile label="Avg inherent" value={ins.avgInherent ?? "—"} sub={ins.avgAgeDays != null ? `avg age ${Math.round(ins.avgAgeDays)}d` : undefined} tone="#f97316" info={{ title: "Average inherent risk", description: "Average score before controls, across active risks.", formula: "sum(Likelihood × Impact) ÷ active risks" }} />
             <Tile label="Avg residual" value={ins.avgResidual ?? "—"} sub={ins.reductionPct != null ? `${ins.reductionPct}% lower than inherent` : "none recorded"} tone="#10b981" info={{ title: "Average residual risk", description: "Average score after controls, over active risks that have a residual score recorded. Set it on a risk once its mitigation is in place." }} />
           </div>
-          {ins.acceptedUnexplained > 0 && (
-            <p className="text-xs text-amber-800" role="note">⚠ {plural(ins.acceptedUnexplained, "accepted risk")} {ins.acceptedUnexplained === 1 ? "has" : "have"} no note saying why. Accepting a risk should leave a reason.</p>
+          {/* What an auditor checks before reading any risk */}
+          {risks.length > 0 && (
+            <section aria-label="Register hygiene" className="animate-fade-up section-card p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <h2 className="text-sm font-black text-gray-900">Register hygiene</h2>
+                <InfoTooltip title="Register hygiene" description="The gaps an auditor looks for first: serious risks without an owner or a date, treatments without a plan, mitigation without a residual score, and acceptances without a reason or approval. Click one to list those risks." position="right" size="sm" />
+                {hygiene.length === 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">No gaps found</span>}
+              </div>
+              {hygiene.length === 0 ? <p className="text-xs text-gray-500">Every active high or critical risk has an owner and a date, treatments have plans, and acceptances say why.</p> : (
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {hygiene.map(h => {
+                    const on = hygieneKey === h.key;
+                    return (
+                      <li key={h.key}>
+                        <button onClick={() => { setHygieneKey(on ? null : h.key); if (!on) setStatus("active"); listRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }} aria-pressed={on}
+                          className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${on ? "border-indigo-300 bg-indigo-50" : "border-amber-100 bg-amber-50/40 hover:bg-amber-50"}`}>
+                          <span className="text-lg font-black tabular-nums text-amber-700">{h.ids.length}</span>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-bold text-gray-900">{h.label}</span>
+                            <span className="mt-0.5 block text-[11px] leading-snug text-gray-500">{h.why}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
           )}
 
           {/* What to do, and where the exposure is */}
@@ -449,9 +483,10 @@ export default function RiskRegisterPage() {
               </div>
             </div>
           </div>
-          <div className="animate-fade-up section-card grid grid-cols-1 gap-6 p-5 md:grid-cols-2">
+          <div className="animate-fade-up section-card grid grid-cols-1 gap-6 p-5 md:grid-cols-3">
             <ExposureBars title="Exposure by repository" rows={ins.byRepo} label={shortRepo} onPick={k => setRepo(k)} />
             <ExposureBars title="Exposure by category" rows={ins.byCategory} label={k => CATEGORY[k as RiskCategory] ?? k} onPick={k => setCategory(k as RiskCategory)} />
+            <ExposureBars title="Exposure by owner" rows={ins.byOwner} label={ownerLabel} onPick={k => setOwner(k)} />
           </div>
 
           {/* Filters */}
@@ -484,7 +519,7 @@ export default function RiskRegisterPage() {
               <option value="score">Sort: risk score</option><option value="due">Sort: due date</option>
             </select>
             {filtersOn && <button onClick={clearFilters} className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50">Clear filters</button>}
-            <span className="ml-auto text-xs text-gray-400">{plural(filtered.length, "risk")}{cell ? ` at L${cell[0]} × I${cell[1]}` : ""}</span>
+            <span className="ml-auto text-xs text-gray-400">{plural(filtered.length, "risk")}{cell ? ` at L${cell[0]} × I${cell[1]}` : ""}{hygieneKey ? ` · ${hygiene.find(h => h.key === hygieneKey)?.label.toLowerCase() ?? ""}` : ""}</span>
           </div>
 
           {/* Risks */}

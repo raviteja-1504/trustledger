@@ -19,14 +19,16 @@ jest.mock("@/lib/useRealData", () => ({
     urls.push(url);
     if (init?.method === "POST") return verifyResult;
     const page = Number(new URLSearchParams(url.split("?")[1]).get("page") ?? 0);
-    if (page === 1) return { events: [entry(1, "user_login", "2026-09-01T08:00:00Z", { method: "password" })], total: 4, counts: {}, period_total: 4, page: 1 };
+    if (page === 1) return { events: [entry(1, "user_login", "2026-09-01T08:00:00Z", { method: "password" })], total: 6, counts: {}, period_total: 6, page: 1 };
     return {
       events: [
+        entry(6, "member_role_changed", "2026-10-05T10:00:00Z", { role: "admin" }, "bo@acme.test"),
+        entry(5, "api_key_created", "2026-10-04T12:00:00Z", {}, "bo@acme.test"),
         entry(4, "incident_created", "2026-10-04T09:00:00Z", { title: "CRITICAL unattested file: pay.ts", severity: "P1" }, "system"),
         entry(3, "attestation", "2026-10-03T08:00:00Z", { file_path: "src/pay.ts", scan_id: "s1", repo: "acme/api" }),
         entry(2, "scan_complete", "2026-10-03T07:00:00Z", { repo: "acme/api", pr_number: 7, overall_risk: "HIGH", scan_id: "s1" }, "system"),
       ],
-      total: 4, counts: { incident_created: 1, attestation: 1, scan_complete: 1, user_login: 1 }, period_total: 4, page: 0,
+      total: 6, counts: { incident_created: 1, attestation: 1, scan_complete: 1, user_login: 1, member_role_changed: 1, api_key_created: 1 }, period_total: 6, page: 0,
     };
   }),
 }));
@@ -45,7 +47,22 @@ describe("Audit Trail page", () => {
     expect(document.body.textContent).not.toMatch(/local\.ts|x\/local/);
     expect(urls[0]).toMatch(/^\/api\/audit\?limit=200&page=0&since=\d{4}-\d{2}-\d{2}$/);
     const summary = screen.getByRole("region", { name: "Summary" });
-    expect(within(summary).getByText("Entries").parentElement).toHaveTextContent("4");
+    expect(within(summary).getByText("Entries").parentElement).toHaveTextContent("6");
+  });
+
+  it("control changes and who made them; a click filters on the server", async () => {
+    render(<AuditPage />);
+    const look = await screen.findByRole("region", { name: "Worth a second look" });
+    expect(within(look).getAllByRole("listitem").map(li => li.textContent)).toEqual([
+      expect.stringMatching(/^People & accessRole changed1×1 person · last 5 Oct 2026$/),
+      expect.stringMatching(/^People & accessAPI key created1×1 person · last 4 Oct 2026$/),
+      "bo@acme.test2 entries2 control changes",
+      "ada@acme.test1 entry",
+    ]);
+    fireEvent.click(within(look).getByTitle("Show only api key created"));
+    await waitFor(() => expect(urls.at(-1)).toMatch(/type=api_key_created(&|$)/));
+    fireEvent.click(within(look).getByTitle("Show only bo@acme.test"));
+    await waitFor(() => expect(urls.at(-1)).toMatch(/actor=bo%40acme.test/));
   });
 
   it("an entry opens to its facts, SOC 2 criteria, stored hash and a link", async () => {

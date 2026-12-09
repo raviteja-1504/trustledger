@@ -8,6 +8,10 @@ import { authedFetch, isSeedMode } from "@/lib/useRealData";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { useToastHelpers } from "@/lib/toast";
+import { normalizeGithubHandle } from "@/lib/githubHandle";
+
+/** The secret in groups of four, easier to type into an authenticator app by hand. */
+const grouped = (s: string) => s.replace(/\s+/g, "").match(/.{1,4}/g)?.join(" ") ?? s;
 
 interface Profile {
   display_name: string;
@@ -104,6 +108,7 @@ export default function ProfilePage() {
     if (new URLSearchParams(window.location.search).get("mfa") === "required") { setMfaRequired(true); setTab("security"); }
   }, []);
   const [disableCode,  setDisableCode] = useState("");
+  const [ghError,      setGhError]     = useState<string | null>(null);
   const [disabling,    setDisabling]   = useState(false);
 
   useEffect(() => {
@@ -135,7 +140,22 @@ export default function ProfilePage() {
 
   async function saveProfile() {
     if (!user) return;
-    await supabase.from("user_profiles").upsert({ user_id: user.id, ...prof, updated_at: new Date().toISOString() });
+    // The GitHub username is what a sign-off is compared with the pull request author by, so it is checked here and
+    // also saved on the membership (org_members.github_login), which is where sign-offs read it from.
+    let login = prof.github_login.trim();
+    if (login) {
+      const r = normalizeGithubHandle(login);
+      if (!r.ok) { setGhError(r.problem === "email" ? "That looks like an email address. Enter your GitHub username instead." : "GitHub usernames use only letters, numbers and hyphens, up to 39 characters."); return; }
+      login = r.handle;
+    }
+    setGhError(null);
+    const next = { ...prof, github_login: login };
+    setProf(next);
+    await supabase.from("user_profiles").upsert({ user_id: user.id, ...next, updated_at: new Date().toISOString() });
+    if (login && login !== (authProfile?.github_login ?? "").toLowerCase() && (!isSeedMode() || authProfile?.org_id)) {
+      try { await authedFetch("/api/onboarding", { method: "POST", body: JSON.stringify({ action: "save_github_login", github_login: login }) }); }
+      catch (e) { toastError("Couldn't link your GitHub username to your sign-offs", e instanceof Error ? e.message : undefined); }
+    }
     // Persist timezone to localStorage so all pages pick it up immediately
     if (prof.timezone) {
       saveTimezone(prof.timezone);
@@ -212,8 +232,12 @@ export default function ProfilePage() {
               </label>
               <label className="block">
                 <span className="text-xs font-semibold text-gray-600 block mb-1">GitHub username</span>
-                <input value={prof.github_login} onChange={e => setProf(p => ({...p,github_login:e.target.value}))}
+                <input value={prof.github_login} onChange={e => { setGhError(null); setProf(p => ({...p,github_login:e.target.value})); }}
+                  aria-invalid={!!ghError} aria-describedby="gh-help"
                   placeholder="your-github-handle" className="w-full text-sm border border-gray-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                <span id="gh-help" className={`block text-[11px] mt-1 ${ghError ? "text-rose-600" : "text-gray-400"}`}>
+                  {ghError ?? (authProfile?.github_login ? `Linked to your sign-offs as @${authProfile.github_login}.` : "Your sign-offs are compared with the pull request author by this name: without it, they can't count as independent review.")}
+                </span>
               </label>
               <label className="block col-span-2">
                 <span className="text-xs font-semibold text-gray-600 block mb-1">Bio</span>
@@ -272,18 +296,15 @@ export default function ProfilePage() {
               {otpData && !twoFA.enabled && (
                 <div className="space-y-4">
                   <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                    <p className="text-xs font-semibold text-gray-600 mb-2">1. Scan this with your authenticator app</p>
-                    {/* QR code display — use a QR library in production */}
-                    <div className="bg-white border border-gray-200 rounded-lg p-4 flex items-center gap-3">
-                      <div className="w-24 h-24 bg-gray-100 rounded-lg flex items-center justify-center text-xs text-gray-400 shrink-0">
-                        [QR Code]<br/>(install qrcode lib)
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-gray-500 mb-1">Or enter manually:</p>
-                        <code className="text-xs font-mono bg-gray-50 px-2 py-1 rounded border border-gray-200 select-all break-all">
-                          {otpData.secret}
-                        </code>
-                      </div>
+                    <p className="text-xs font-semibold text-gray-600 mb-2">1. Add TrustLedger to your authenticator app</p>
+                    <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+                      <a href={otpData.otp_uri} className="inline-block px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">
+                        Open in authenticator app
+                      </a>
+                      <p className="text-[11px] text-gray-500">On a phone, this opens your authenticator app directly. Otherwise add an account by hand (time-based, 6 digits) with this key:</p>
+                      <code data-testid="totp-secret" className="block text-sm font-mono tracking-wider bg-gray-50 px-3 py-2 rounded border border-gray-200 select-all break-all">
+                        {grouped(otpData.secret)}
+                      </code>
                     </div>
                   </div>
                   <div>

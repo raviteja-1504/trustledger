@@ -25,12 +25,13 @@ const facts: ComplianceFacts = {
 };
 
 let pci = false;
+let factsNow: ComplianceFacts = facts;
 const calls: string[] = [];
 jest.mock("@/lib/useRealData", () => ({
   isSeedMode: () => false,
   authedFetch: jest.fn(async (url: string) => {
     calls.push(url);
-    if (url.startsWith("/api/evidence/collect")) return { facts };
+    if (url.startsWith("/api/evidence/collect")) return { facts: factsNow };
     if (url === "/api/settings") return { org: { pci_applicable: pci } };
     if (url === "/api/compliance-exceptions") return { exceptions: [{
       id: "e1", control_id: "Art.13", framework_id: "euai", title: "Old transparency exception", description: null,
@@ -51,7 +52,7 @@ jest.mock("@/lib/useRealData", () => ({
 
 import CompliancePage from "@/app/compliance/page";
 
-beforeEach(() => { pci = false; calls.length = 0; });
+beforeEach(() => { pci = false; factsNow = facts; calls.length = 0; });
 
 describe("Compliance evidence page", () => {
   it("shows each framework's evidence counts, no percentages, and no PCI DSS unless it applies", async () => {
@@ -71,6 +72,27 @@ describe("Compliance evidence page", () => {
     expect(screen.getAllByText(/8 of 10 comparable sign-offs were by someone other than the pull request author/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Gap: 2 self-approvals/).length).toBeGreaterThan(0);
     expect(screen.getByText(/A SOC 2 report can only be issued by a licensed CPA firm/)).toBeInTheDocument();
+  });
+
+  it("names the one fix that closes the most gaps across frameworks", async () => {
+    render(<CompliancePage />);
+    const lev = await screen.findByRole("region", { name: "Fix once, close many" });
+    // 2 self-approvals: the independent-review check fails, and it backs controls in more than one framework
+    const first = within(lev).getAllByRole("listitem")[0];
+    expect(first).toHaveTextContent("Reviewer is not the author");
+    expect(first).toHaveTextContent(/Holds back \d+ controls? across/);
+    expect(within(first).getByRole("link", { name: /Work on it/ })).toHaveAttribute("href", "/settings/team");
+  });
+
+  it("shows the four fixes worth most when more checks are failing", async () => {
+    factsNow = { ...facts, risky: { ...facts.risky, reviewed: 4 }, secrets: { open: 3, open_critical: 1, resolved_in_period: 0 },
+      findings: { open: 5, open_with_deadline: 5, overdue: 4 }, audit: { valid: false, total: 50, broken_at: 7 } };
+    const { evaluateChecks } = jest.requireActual("@/lib/controlEvidence");
+    const failing = Object.values(evaluateChecks(factsNow) as Record<string, { status: string }>).filter(c => c.status === "fail" || c.status === "partial");
+    expect(failing.length).toBeGreaterThan(4);
+    render(<CompliancePage />);
+    const lev = await screen.findByRole("region", { name: "Fix once, close many" });
+    await waitFor(() => expect(within(lev).getAllByRole("listitem")).toHaveLength(4));
   });
 
   it("each control carries its write-up; partial coverage and what the evidence doesn't cover are stated", async () => {
