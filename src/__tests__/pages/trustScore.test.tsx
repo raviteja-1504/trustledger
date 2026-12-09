@@ -20,7 +20,7 @@ jest.mock("@/lib/useRealData", () => ({
     if (url.startsWith("/api/trust-score")) return {
       score: { total, band: "Fair", computed_at: new Date().toISOString(), repos: [],
         dimensions: [{ key: "sla", label: "Fix deadlines met", weight: 0.15, value: 0.2, points: 30, max_points: 150, gain: 120, grade: "F", formula: "f", facts: ["4 findings overdue"], actions: [{ label: "Resolve 4 overdue findings", href: "/sla", gain: 120 }] }] },
-      history: [], history_available: true,
+      history: [{ day: new Date(Date.now() - 20 * 86400_000).toISOString().slice(0, 10), total: 600, dimensions: { sla: 0.5 } }, { day: new Date().toISOString().slice(0, 10), total, dimensions: { sla: 0.2 } }], history_available: true,
     };
     if (url === "/api/dependencies") { if (failDeps) throw new Error("down"); return { counts: { vulnerable: 3, hallucinated: 0, typosquatting: 0, critical: 1, exploits: 0, license_issues: 0 } }; }
     if (url.startsWith("/api/incidents")) return { incidents: [{ status: "active", severity: "P1" }, { status: "active", severity: "P2" }] };
@@ -49,6 +49,22 @@ describe("Trust Score page", () => {
     expect(ev).toHaveTextContent("2/3");
     expect(ev).toHaveTextContent("Secrets: 1 open");
     expect(screen.getByRole("link", { name: /Resolve 4 overdue findings/ })).toHaveAttribute("href", "/sla");
+    // Why it moved: the deadlines part fell from 75 to 30 points since the snapshot.
+    expect(screen.getByRole("region", { name: "What moved the score" })).toHaveTextContent("Fix deadlines met−45");
+    // 45 points to Good; the one win gets there, so it is marked.
+    const path = screen.getByRole("region", { name: "Path to the next band" });
+    expect(path).toHaveTextContent("Path to Good");
+    expect(path).toHaveTextContent("45 points to go · this action gets you there");
+    expect(within(path).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "655");
+    expect(screen.getByRole("link", { name: /Resolve 4 overdue findings/ })).toHaveTextContent("→ Good");
+  });
+
+  it("when the available actions can't reach the next band, it says so and marks nothing", async () => {
+    total = 200;
+    render(<TrustScorePage />);
+    const path = await screen.findByRole("region", { name: "Path to the next band" });
+    expect(path).toHaveTextContent("200 points to go · every available action adds 120, not enough on its own");
+    expect(screen.getByRole("link", { name: /Resolve 4 overdue findings/ })).not.toHaveTextContent("→ Poor");
   });
 
   it("a failing source shows 'Couldn't load', not a default number", async () => {

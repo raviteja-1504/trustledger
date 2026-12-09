@@ -36,11 +36,38 @@ export interface AttentionItem {
 }
 
 interface FileRef { file: string; scanId: string; repo: string; risk?: string; overdueHours?: number | null }
+/** A file whose fix deadline is still ahead, but within DUE_SOON_HOURS. */
+export interface DueSoonRef extends FileRef { dueInHours: number; assignee: string | null }
+
+/** How far ahead a deadline counts as "due soon": one working day. */
+export const DUE_SOON_HOURS = 24;
+
+/**
+ * Files whose deadline falls within the next DUE_SOON_HOURS and that nobody has signed off yet, soonest first --
+ * the ones that will turn into SLA breaches tomorrow unless someone acts today. Overdue files are left out (they
+ * have their own item).
+ */
+export function selectDueSoon(
+  open: ReadonlyArray<{ file_path: string; scan_id: string; repo: string; risk_score: string; sla_deadline: string; assigned_email: string | null }>,
+  signedOff: ReadonlySet<string>,
+  now: number,
+): DueSoonRef[] {
+  const out: DueSoonRef[] = [];
+  for (const f of open) {
+    const due = Date.parse(f.sla_deadline);
+    if (!Number.isFinite(due) || due <= now || due - now > DUE_SOON_HOURS * 3600_000) continue;
+    if (signedOff.has(`${f.scan_id}::${f.file_path}`)) continue;
+    out.push({ file: f.file_path, scanId: f.scan_id, repo: f.repo, risk: f.risk_score, dueInHours: Math.floor((due - now) / 3600_000), assignee: f.assigned_email });
+  }
+  return out.sort((a, b) => a.dueInHours - b.dueInHours);
+}
 
 export interface AttentionInput {
   slaOverdue: number;
   /** Overdue files, oldest first. */
   overdueFiles: FileRef[];
+  /** Deadlines within the next day, soonest first (selectDueSoon). Omitted: no item. */
+  dueSoon?: DueSoonRef[];
   unreviewedCritical: FileRef[];
   unreviewedHigh: FileRef[];
   awaitingRepos: Array<{ repo: string; repoName: string; scanId: string }>;
@@ -94,6 +121,24 @@ export function buildAttention(a: AttentionInput): AttentionItem[] {
     href: fileHref(a.unreviewedCritical[0]), all: { label: "Review queue", href: "#review-queue" },
     ...fileLinks(a.unreviewedCritical, fileHref),
   });
+  // Ahead of everything else in "Next up": these become breaches within a day.
+  const dueSoon = a.dueSoon ?? [];
+  if (dueSoon.length > 0) {
+    const unassigned = dueSoon.filter(f => !f.assignee).length;
+    items.push({
+      key: "due-soon", kind: "sla", severity: "high", count: dueSoon.length,
+      title: `${plural(dueSoon.length, "file")} due within ${DUE_SOON_HOURS} hours`,
+      detail: unassigned > 0
+        ? `${unassigned} of them ${unassigned === 1 ? "has" : "have"} nobody assigned -- assign or sign off before the deadline`
+        : "Sign off or fix before the deadline to avoid an SLA breach",
+      href: fileHref(dueSoon[0]), all: { label: "SLA tracker", href: "/sla" },
+      links: dueSoon.slice(0, SHOW).map(f => ({
+        label: base(f.file), href: fileHref(f),
+        note: `due in ${f.dueInHours < 1 ? "<1h" : `${f.dueInHours}h`}${f.assignee ? "" : " · unassigned"}`,
+      })),
+      more: Math.max(0, dueSoon.length - SHOW),
+    });
+  }
   if (a.awaitingRepos.length > 0) items.push({
     key: "repos", kind: "repo", severity: "high", count: a.awaitingRepos.length,
     title: `${plural(a.awaitingRepos.length, "repo")} pending sign-off`, detail: "Latest scan has HIGH/CRITICAL files nobody has signed off",

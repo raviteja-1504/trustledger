@@ -150,3 +150,42 @@ describe("computeAnalytics", () => {
     expect(quantile([1, 2, 3, 4], 0.9)).toBeCloseTo(3.7);
   });
 });
+
+describe("hotspots: the same file flagged high-risk by several pull requests", () => {
+  const scan = (id: string, repo: string, pr: number | null, h: number) => ({ id, repo, pr_number: pr, pr_author: "dev", created_at: at("2026-10-06T10:00:00Z", h), total_ai_percentage: 0, file_count: 1 });
+  const v = (id: string, scan_id: string, file_path: string, risk: string, h: number, status = "resolved") =>
+    ({ id, scan_id, file_path, risk_score: risk, status, created_at: at("2026-10-06T10:00:00Z", h), resolved_at: status === "resolved" ? at("2026-10-06T10:00:00Z", h + 1) : null, sla_deadline: null });
+
+  it("counts distinct pull requests, not rescans; most first, CRITICAL breaks ties; keeps the last scan; marks what's still open", () => {
+    const scans = [
+      scan("p1a", "acme/api", 1, 0), scan("p1b", "acme/api", 1, 1),   // PR 1 scanned twice
+      scan("p2", "acme/api", 2, 10), scan("p3", "acme/api", 3, 20),
+      scan("w1", "acme/web", 5, 2), scan("w2", "acme/web", 6, 30),
+      scan("n1", "acme/web", null, 3), scan("n2", "acme/web", null, 4),  // no PR number: each scan is its own change
+      scan("old", "acme/web", 9, -24 * 60),                              // before the period
+    ];
+    const violations = [
+      v("1", "p1a", "auth.ts", "HIGH", 0), v("2", "p1b", "auth.ts", "HIGH", 1), v("3", "p2", "auth.ts", "CRITICAL", 10), v("4", "p3", "auth.ts", "HIGH", 20, "open"),
+      v("5", "p1a", "once.ts", "CRITICAL", 0), v("6", "p1b", "once.ts", "CRITICAL", 1),   // same PR twice: not a hotspot
+      v("7", "w1", "pay.ts", "HIGH", 2), v("8", "w2", "pay.ts", "HIGH", 30),
+      v("9", "n1", "cfg.ts", "CRITICAL", 3), v("10", "n2", "cfg.ts", "CRITICAL", 4),
+      v("11", "p2", "med.ts", "MEDIUM", 10), v("12", "p3", "med.ts", "MEDIUM", 20),       // not high-risk
+      v("13", "old", "pay.ts", "HIGH", -24 * 60),                                          // flagged before the period
+      v("14", "missing", "auth.ts", "HIGH", 5),                                            // scan unknown
+    ];
+    const r = computeAnalytics(rows({ scans, violations, attestations: [] }));
+    expect(r.hotspots.map(h => [h.repo, h.file_path, h.prs, h.worst, h.scan_id, h.open])).toEqual([
+      ["acme/api", "auth.ts", 3, "CRITICAL", "p3", true],
+      ["acme/web", "cfg.ts", 2, "CRITICAL", "n2", false],
+      ["acme/web", "pay.ts", 2, "HIGH", "w2", false],
+    ]);
+    expect(r.hotspots[0].last_flagged).toBe(at("2026-10-06T10:00:00Z", 20));
+  });
+
+  it("at most ten, and none when nothing repeats", () => {
+    const scans = Array.from({ length: 24 }, (_, i) => scan(`s${i}`, "acme/api", i + 1, i));
+    const violations = Array.from({ length: 12 }, (_, f) => [v(`a${f}`, `s${2 * f}`, `f${f}.ts`, "HIGH", 2 * f), v(`b${f}`, `s${2 * f + 1}`, `f${f}.ts`, "HIGH", 2 * f + 1)]).flat();
+    expect(computeAnalytics(rows({ scans, violations, attestations: [] })).hotspots).toHaveLength(10);
+    expect(computeAnalytics(rows()).hotspots).toEqual([]);
+  });
+});

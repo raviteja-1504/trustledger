@@ -43,7 +43,9 @@ import ReviewQueue, { buildQueue } from "@/components/dashboard/ReviewQueue";
 import RiskPanel from "@/components/dashboard/RiskPanel";
 import RepoTable, { buildRepoRows } from "@/components/dashboard/RepoTable";
 import ActivityList from "@/components/dashboard/ActivityList";
-import NeedsAttention, { buildAttention } from "@/components/dashboard/NeedsAttention";
+import NeedsAttention, { buildAttention, selectDueSoon } from "@/components/dashboard/NeedsAttention";
+import SinceLastVisit from "@/components/dashboard/SinceLastVisit";
+import { diffVisit, parseStore, recordVisit, visitKey, type VisitDiff, type VisitSnapshot, type VisitStore } from "@/lib/sinceLastVisit";
 import { EvidencePanel, SecretsPanel, ShadowAiPanel, countSecrets, type Loadable, type SecretCounts } from "@/components/dashboard/GovernancePanels";
 
 const DAYS_OPTIONS = [7, 30, 90] as const;
@@ -330,6 +332,7 @@ export default function DashboardPage() {
     return buildAttention({
       slaOverdue: d.sla_breach_files ? overdueFiles.length : (d.sla_breach_critical_count ?? 0) + (d.sla_breach_high_count ?? 0),
       overdueFiles,
+      dueSoon: selectDueSoon(d.sla_open_files ?? [], signedOff, now),
       unreviewedCritical: awaiting.filter(f => f.risk_score === "CRITICAL").map(ref),
       unreviewedHigh: awaiting.filter(f => f.risk_score === "HIGH").map(ref),
       awaitingRepos: unresolvedRepoScans,
@@ -346,6 +349,27 @@ export default function DashboardPage() {
   const repoRows = useMemo(() => effectiveData
     ? buildRepoRows(effectiveData.repos, trust && trust !== "unavailable" ? trust.score.repos : null)
     : [], [effectiveData, trust]);
+
+  // Since the last visit: record this visit's numbers once the org-wide ones (Trust Score, secrets) have settled,
+  // and diff against the previous visit's.
+  const [visitDiff, setVisitDiff] = useState<VisitDiff | null>(null);
+  useEffect(() => {
+    const orgId = profile?.org_id;
+    if (seed || !orgId || !effectiveData || trust === null || secretCounts === null) return;
+    const d = effectiveData;
+    const signedOff = new Set(d.top_risk_files.filter(f => f.attested).map(f => `${f.scan_id}::${f.file_path}`));
+    const snap: VisitSnapshot = {
+      at: Date.now(),
+      range: rangeMode === "custom" ? `custom:${startDate}..${endDate}` : String(rangeMode),
+      trustScore: trust !== "unavailable" && trust.score.scored ? trust.score.total : null,
+      openSecrets: secretCounts !== "unavailable" ? secretCounts.CRITICAL + secretCounts.HIGH + secretCounts.MEDIUM : null,
+      awaiting: d.top_risk_files.filter(f => !f.attested && (f.risk_score === "CRITICAL" || f.risk_score === "HIGH")).length,
+      overdue: d.sla_breach_files ? d.sla_breach_files.filter(b => !signedOff.has(`${b.scan_id}::${b.file_path}`)).length : null,
+    };
+    let store: VisitStore | null = null;
+    try { store = recordVisit(parseStore(localStorage.getItem(visitKey(orgId))), snap); localStorage.setItem(visitKey(orgId), JSON.stringify(store)); } catch {}
+    setVisitDiff(diffVisit(store, displayActivity));
+  }, [seed, profile?.org_id, effectiveData, trust, secretCounts, rangeMode, startDate, endDate, displayActivity]);
 
   const demoTotal = useMemo(() => seed && effectiveData ? computeTrustScore(effectiveData).total : null, [seed, effectiveData]);
 
@@ -487,6 +511,8 @@ export default function DashboardPage() {
         )}
 
         <SetupBanner />
+
+        {hasData && <SinceLastVisit diff={visitDiff} now={Date.now()} />}
 
         {error && !loading && (
           <div role="alert" className="flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm">

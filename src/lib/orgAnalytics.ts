@@ -63,7 +63,26 @@ export interface Analytics {
   reviewers: Array<{ reviewer: string; signoffs: number; median_hours: number | null }>;
   self_approvals: number;
   repos: Array<{ repo: string; scans: number; prs: number; opened: number; closed: number; open: number; ai_share: number | null }>;
+  /** Files flagged CRITICAL/HIGH in HOTSPOT_MIN_PRS or more different pull requests this period -- risk that keeps
+   *  coming back, where a refactor, tests or an owner pays off more than another one-off sign-off. Most PRs first. */
+  hotspots: Hotspot[];
 }
+
+export interface Hotspot {
+  repo: string;
+  file_path: string;
+  /** Distinct pull requests that flagged it CRITICAL/HIGH in the period. */
+  prs: number;
+  worst: "CRITICAL" | "HIGH";
+  last_flagged: string;
+  /** The scan that last flagged it (for the link). */
+  scan_id: string;
+  /** Still waiting in a pull request's latest scan. */
+  open: boolean;
+}
+
+export const HOTSPOT_MIN_PRS = 2;
+export const HOTSPOT_LIMIT = 10;
 
 const DAY = 86400_000;
 const HOUR = 3600_000;
@@ -223,6 +242,26 @@ export function computeAnalytics(rows: AnalyticsRows): Analytics {
     repo: name, scans: r.scans.length, prs: new Set(r.scans.map(prKey)).size, opened: r.opened, closed: r.closed, open: r.open, ai_share: weightedAi(r.scans),
   })).sort((a, b) => b.open - a.open || b.scans - a.scans || a.repo.localeCompare(b.repo));
 
+  // ── Hotspots: the same file flagged CRITICAL/HIGH by several pull requests ──
+  const spots = new Map<string, { repo: string; file_path: string; prs: Set<string>; worst: "CRITICAL" | "HIGH"; last: string; scan_id: string }>();
+  for (const v of rows.violations) {
+    const sev = v.risk_score.toUpperCase();
+    if ((sev !== "CRITICAL" && sev !== "HIGH") || !inPeriod(v.created_at)) continue;
+    const scan = scanById.get(v.scan_id);
+    if (!scan) continue;
+    const k = `${scan.repo}::${v.file_path}`;
+    let s = spots.get(k);
+    if (!s) { s = { repo: scan.repo, file_path: v.file_path, prs: new Set(), worst: "HIGH", last: v.created_at, scan_id: v.scan_id }; spots.set(k, s); }
+    s.prs.add(prKey(scan));
+    if (sev === "CRITICAL") s.worst = "CRITICAL";
+    if (v.created_at > s.last) { s.last = v.created_at; s.scan_id = v.scan_id; }
+  }
+  const hotspots: Hotspot[] = [...spots.entries()]
+    .filter(([, s]) => s.prs.size >= HOTSPOT_MIN_PRS)
+    .map(([k, s]) => ({ repo: s.repo, file_path: s.file_path, prs: s.prs.size, worst: s.worst, last_flagged: s.last, scan_id: s.scan_id, open: open.has(k) }))
+    .sort((a, b) => b.prs - a.prs || (a.worst === b.worst ? 0 : a.worst === "CRITICAL" ? -1 : 1) || b.last_flagged.localeCompare(a.last_flagged) || a.file_path.localeCompare(b.file_path))
+    .slice(0, HOTSPOT_LIMIT);
+
   return {
     period: { start: new Date(start).toISOString(), end: new Date(end).toISOString(), days },
     weeks: [...weeks.values()],
@@ -241,5 +280,6 @@ export function computeAnalytics(rows: AnalyticsRows): Analytics {
     reviewers,
     self_approvals,
     repos,
+    hotspots,
   };
 }

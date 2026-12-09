@@ -46,6 +46,8 @@ describe("Analytics page", () => {
     expect(document.body.textContent).not.toMatch(/\bmedian\b|slowest 10%|\bp90\b|Backlog change/i);
     expect(within(screen.getByRole("region", { name: "Reviewers" })).getByText("carol@acme.test")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Repositories" })).getByRole("link", { name: "acme/api" })).toHaveAttribute("href", "/repo/acme/api");
+    // One pull request only: nothing repeats yet.
+    expect(screen.getByRole("region", { name: "Hotspots" })).toHaveTextContent("No file was flagged high-risk by more than one pull request");
     // None of the old invented panels.
     expect(document.body.textContent).not.toMatch(/AI Adoption Forecast|Dev Speed vs Security|Risk Position|projected/i);
   });

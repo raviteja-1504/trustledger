@@ -19,6 +19,7 @@ import { scoreColor } from "@/lib/trustScore";
 import { computeGovernanceScore, type GovernanceScore, type Dimension, type ScoreAction } from "@/lib/governanceScore";
 import { buildTrustSignals, type SignalSources, type TrustSignal } from "@/lib/trustSignals";
 import type { EvidenceOverview } from "@/lib/evidenceEngine";
+import { nextBand, scoreDrivers } from "@/lib/trustScoreInsights";
 
 const POLL_MS = 60_000;
 const TONE: Record<TrustSignal["status"], { label: string; dot: string; chip: string; bar: string }> = {
@@ -125,8 +126,10 @@ export default function TrustScorePage() {
     if (!score || history.length < 2) return null;
     const target = new Date(Date.parse(score.computed_at) - 30 * 86400_000).toISOString().slice(0, 10);
     const past = history.find(h => h.day >= target) ?? history[0];
-    return past.day === score.computed_at.slice(0, 10) ? null : { change: score.total - past.total, since: past.day };
+    return past.day === score.computed_at.slice(0, 10) ? null : { change: score.total - past.total, since: past.day, past };
   }, [score, history]);
+  const drivers = useMemo(() => score && delta ? scoreDrivers(score.dimensions, delta.past) : [], [score, delta]);
+  const plan = useMemo(() => score ? nextBand(score.total, score.dimensions) : null, [score]);
 
   async function downloadReport() {
     if (demo) return;
@@ -207,6 +210,47 @@ export default function TrustScorePage() {
           <TrendChart history={history} tz={tz} historyAvailable={data?.history_available ?? false} />
         </div>
 
+        {/* Why it moved + what gets it to the next band */}
+        {(drivers.length > 0 || plan) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {delta && (
+              <section aria-label="What moved the score" className="bg-white rounded-2xl border border-gray-200 p-5">
+                <p className="text-xs font-black text-gray-700 uppercase tracking-wider">What moved the score</p>
+                <p className="text-[11px] text-gray-400 mt-0.5">Points each part gained or lost since {formatDateOnly(delta.since, tz)}</p>
+                {drivers.length === 0
+                  ? <p className="mt-4 text-sm text-gray-500">No part of the score changed by a full point.</p>
+                  : (
+                    <ul className="mt-4 space-y-2">
+                      {drivers.map(d => (
+                        <li key={d.key} className="flex items-center justify-between gap-3 text-sm">
+                          <span className="text-gray-700">{d.label}</span>
+                          <span className={`font-black tabular-nums ${d.points > 0 ? "text-green-700" : "text-rose-700"}`}>{d.points > 0 ? "+" : "−"}{Math.abs(d.points)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </section>
+            )}
+            {plan && (
+              <section aria-label="Path to the next band" className="bg-white rounded-2xl border border-gray-200 p-5">
+                <p className="text-xs font-black text-gray-700 uppercase tracking-wider">Path to {plan.band}</p>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  {plan.needed} point{plan.needed === 1 ? "" : "s"} to go · {plan.steps.length === 0
+                    ? "no action available right now"
+                    : plan.reachable
+                      ? `${plan.steps.length === 1 ? "this action gets" : `these ${plan.steps.length} actions get`} you there`
+                      : `every available action adds ${plan.steps.reduce((a, s) => a + s.gain, 0)}, not enough on its own`}
+                </p>
+                <div className="mt-4 h-2 rounded-full bg-gray-100 overflow-hidden" role="progressbar" aria-label={`Progress to ${plan.band}`}
+                  aria-valuemin={plan.from} aria-valuemax={plan.to} aria-valuenow={score.total}>
+                  <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.round(((score.total - plan.from) / (plan.to - plan.from)) * 100)}%` }} />
+                </div>
+                {plan.reachable && plan.steps.length > 0 && <p className="mt-3 text-xs text-gray-500">Marked <span className="font-bold text-indigo-700">→ {plan.band}</span> in Biggest wins below.</p>}
+              </section>
+            )}
+          </div>
+        )}
+
         {/* Biggest wins */}
         {wins.length > 0 && (
           <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
@@ -215,7 +259,8 @@ export default function TrustScorePage() {
               <p className="text-[11px] text-gray-400">Points each action would add</p>
             </div>
             <div className="divide-y divide-gray-50">
-              {wins.map((w, i) => <WinRow key={i} w={w} />)}
+              {wins.map((w, i) => <WinRow key={i} w={w}
+                toBand={plan?.reachable && plan.steps.some(s => s.label === w.label && s.dim === w.dim) ? plan.band : undefined} />)}
             </div>
           </div>
         )}
@@ -311,7 +356,7 @@ function SignalCard({ s }: { s: TrustSignal }) {
   );
 }
 
-function WinRow({ w }: { w: ScoreAction & { dim: string } }) {
+function WinRow({ w, toBand }: { w: ScoreAction & { dim: string }; toBand?: string }) {
   return (
     <Link href={w.href} className="flex items-center gap-4 px-5 py-3 hover:bg-gray-50/70">
       <span className="w-14 shrink-0 text-right text-sm font-black text-green-700 tabular-nums">+{w.gain}</span>
@@ -319,6 +364,7 @@ function WinRow({ w }: { w: ScoreAction & { dim: string } }) {
         <p className="text-sm font-semibold text-gray-900">{w.label}</p>
         <p className="text-[11px] text-gray-400">{w.dim}</p>
       </div>
+      {toBand && <span className="shrink-0 text-[11px] font-bold text-indigo-700 bg-indigo-50 ring-1 ring-indigo-100 px-2 py-0.5 rounded-full">→ {toBand}</span>}
       <span className="text-gray-300 text-sm">→</span>
     </Link>
   );

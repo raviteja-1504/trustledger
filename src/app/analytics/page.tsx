@@ -19,7 +19,9 @@ import { useScansRealtime } from "@/lib/realtime";
 import type { Analytics } from "@/lib/orgAnalytics";
 import { backlogSentence, clearSentence, reviewSentence, shortDuration } from "@/lib/analyticsWords";
 
-const WeeklyChart = dynamic(() => import("@/components/analytics/WeeklyChart"), { ssr: false, loading: () => <div className="h-[260px] rounded-xl bg-gray-50 animate-pulse" /> });
+import Hotspots from "@/components/analytics/Hotspots";
+
+const WeeklyChart =dynamic(() => import("@/components/analytics/WeeklyChart"), { ssr: false, loading: () => <div className="h-[260px] rounded-xl bg-gray-50 animate-pulse" /> });
 
 const PERIODS = [7, 30, 90] as const;
 const POLL_MS = 300_000;   // the server caches the result until the data changes; this is only the idle safety net
@@ -231,6 +233,13 @@ export default function AnalyticsPage() {
                     ))}
                   </ul>
                 )}
+              </Card>
+            </div>
+
+            {/* ── Hotspots ── */}
+            <div className="animate-fade-up">
+              <Card title="Hotspots" sub="Files flagged CRITICAL or HIGH by more than one pull request this period. Risk that keeps coming back needs an owner, tests or a refactor, not another sign-off.">
+                <Hotspots hotspots={data.hotspots ?? []} />
               </Card>
             </div>
 

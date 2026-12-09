@@ -10,7 +10,8 @@ import { EvidencePanel, SecretsPanel, ShadowAiPanel, countSecrets } from "@/comp
 import RepoTable, { buildRepoRows, sortRepoRows } from "@/components/dashboard/RepoTable";
 import RiskPanel, { fillTrendWeeks, riskDirection } from "@/components/dashboard/RiskPanel";
 import ActivityList from "@/components/dashboard/ActivityList";
-import NeedsAttention, { buildAttention, type AttentionInput } from "@/components/dashboard/NeedsAttention";
+import NeedsAttention, { buildAttention, selectDueSoon, type AttentionInput } from "@/components/dashboard/NeedsAttention";
+import SinceLastVisit from "@/components/dashboard/SinceLastVisit";
 import { activityKey, deriveActivity, mergeActivity } from "@/lib/dashboardActivity";
 import type { GovernanceScore, Dimension } from "@/lib/governanceScore";
 import type { ShadowSummary } from "@/lib/shadowAi";
@@ -353,11 +354,53 @@ describe("needs attention", () => {
     expect(by("high")).toMatchObject({ href: "/pr/s-high.ts?attest=src%2Fhigh.ts", links: [expect.objectContaining({ href: "/pr/s-high.ts?attest=src%2Fhigh.ts" })] });
   });
 
+  it("deadlines within a day: soonest first, signed-off and overdue left out, unassigned called out", () => {
+    const now = Date.parse("2026-12-01T09:00:00Z");
+    const open = (file: string, inHours: number, assigned: string | null = "dev@x") => ({
+      file_path: `src/${file}`, scan_id: `s-${file}`, repo: "acme/api", risk_score: "HIGH", assigned_email: assigned,
+      sla_deadline: new Date(now + inHours * 3600_000).toISOString(),
+    });
+    const due = selectDueSoon([
+      open("later.ts", 20), open("soon.ts", 2, null), open("now.ts", 0.5), open("late.ts", -1), open("edge.ts", 24),
+      open("far.ts", 24.01), open("signed.ts", 3), { ...open("bad.ts", 1), sla_deadline: "nope" },
+    ], new Set(["s-signed.ts::src/signed.ts"]), now);
+    expect(due.map(d => [d.file, d.dueInHours, d.assignee])).toEqual([
+      ["src/now.ts", 0, "dev@x"], ["src/soon.ts", 2, null], ["src/later.ts", 20, "dev@x"], ["src/edge.ts", 24, "dev@x"],
+    ]);
+    const items = buildAttention({ ...none, dueSoon: due, awaitingRepos: [{ repo: "acme/api", repoName: "api", scanId: "s1" }] });
+    expect(items.map(i => i.key)).toEqual(["due-soon", "repos"]);
+    expect(items[0]).toMatchObject({
+      severity: "high", count: 4, title: "files due within 24 hours", href: "/pr/s-now.ts?attest=src%2Fnow.ts",
+      detail: expect.stringMatching(/^1 of them has nobody assigned/), all: { href: "/sla" }, more: 1,
+    });
+    expect(items[0].links!.map(l => l.note)).toEqual(["due in <1h", "due in 2h · unassigned", "due in 20h"]);
+    expect(buildAttention({ ...none, dueSoon: [due[0]] })[0].detail).toBe("Sign off or fix before the deadline to avoid an SLA breach");
+    expect(buildAttention({ ...none, dueSoon: [] })).toEqual([]);
+  });
+
   it("unknown sources add nothing; not ready shows a placeholder, not 'all clear'", () => {
     expect(buildAttention({ ...none, openCriticalSecrets: null, openOtherSecrets: null, unapprovedAiTools: null, failingControls: null })).toEqual([]);
     expect(buildAttention({ ...none, slaOverdue: 1 })[0]).toMatchObject({ href: "/sla", links: [], more: 0 });
     render(<NeedsAttention items={[]} ready={false} />);
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+  });
+});
+
+describe("since your last visit", () => {
+  const now = Date.parse("2026-12-03T09:00:00Z");
+  it("shows each change coloured by direction; nothing without a previous visit", () => {
+    const { rerender, container } = render(<SinceLastVisit now={now} diff={{ since: now - 2 * 86400_000, changes: [
+      { key: "scans", text: "3 new scans", good: null }, { key: "trust", text: "Trust Score −8", good: false }, { key: "signoffs", text: "2 sign-offs", good: true },
+    ] }} />);
+    const region = screen.getByRole("region", { name: "Since your last visit" });
+    expect(region).toHaveTextContent("2 days ago");
+    expect(within(region).getAllByRole("listitem").map(li => [li.textContent, li.getAttribute("data-good")])).toEqual([
+      ["3 new scans", "neutral"], ["Trust Score −8", "false"], ["2 sign-offs", "true"],
+    ]);
+    rerender(<SinceLastVisit now={now} diff={{ since: now - 3600_000, changes: [] }} />);
+    expect(screen.getByRole("region", { name: "Since your last visit" })).toHaveTextContent("No changes");
+    rerender(<SinceLastVisit now={now} diff={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
