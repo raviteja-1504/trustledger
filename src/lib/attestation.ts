@@ -120,17 +120,18 @@ export async function performAttestation(db: Db, params: AttestParams, opts: { d
   const now = new Date().toISOString();
 
   // Independent reads in parallel: scan (now includes commit_sha), the file (now includes
-  // indicators for the findings digest), an existing sign-off, the org's merge gate, and
+  // indicators for the findings digest), an existing sign-off, and
   // the platform signing key (null when ATTESTATION_SIGNING_KEY env var is unset).
-  const [{ data: scan }, { data: file }, { data: existing }, gate, signingKey] = await Promise.all([
+  const [{ data: scan }, { data: file }, { data: existing }, signingKey] = await Promise.all([
     db.from("scans").select("id, repo_full_name, overall_risk, commit_sha, check_run_id, installation_id, pr_author").eq("id", scan_id).eq("org_id", org_id).single(),
     db.from("scan_files").select("risk_score, content_hash, indicators").eq("scan_id", scan_id).eq("file_path", file_path).single(),
     db.from("attestations").select("id, created_at").eq("scan_id", scan_id).eq("file_path", file_path).order("created_at", { ascending: true }).limit(1).maybeSingle(),
-    loadGate(db, org_id),
     ensureSigningKey(db),
   ]);
 
   if (!scan) return { ok: false, reason: "scan_not_found" };
+  // The org's gate, tightened by the repository's .trustledger.yml (lib/repoPolicy.ts).
+  const gate = await loadGate(db, org_id, scan.repo_full_name as string);
 
   // Checked against the file's stored risk, not anything the client sends: a role may sign off HIGH files
   // but not CRITICAL ones. A file with no row is treated as lower-risk (UNKNOWN), as it is recorded below.

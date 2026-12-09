@@ -29,6 +29,8 @@ export interface ScanJob {
   trace_id?:        string;
   // The job's row in the scan job ledger (lib/scanJobs.ts): lets the worker claim it once, and the organisation see and replay it.
   job_id?:          string;
+  // "baseline": a push to the default branch, scanned into baseline_scans (lib/baselineScan.ts) instead of the PR pipeline.
+  kind?:            "baseline";
 }
 
 /** The scan did not get queued or run. `workerResponded` means the worker did run and reported its own failure (it has already updated the check run). */

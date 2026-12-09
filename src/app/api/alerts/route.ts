@@ -4,7 +4,7 @@ import { verifyApiKey, requirePermission } from "../_middleware";
 import { writeAuditLog } from "@/lib/audit";
 import { deliverAlert, type AlertPayload } from "@/lib/alertDelivery";
 import { hasOpenRepoViolations } from "@/lib/repoViolations";
-import { blockingRisks, loadGate } from "@/lib/mergeGate";
+import { blockingRisks, loadRepoGates } from "@/lib/mergeGate";
 import { ensurePolicyAlerts } from "@/lib/policyAlerts";
 import { progressByScan, latestScanByPr, policyAlertVerdict, progressTitle } from "@/lib/alertProgress";
 import { safeError } from "@/lib/errors";
@@ -106,14 +106,15 @@ export async function GET(req: NextRequest) {
 
   // A policy alert means "merge blocked", so it heals once nothing the org's gate blocks on is open (lib/mergeGate.ts);
   // an SLA alert is about review deadlines and waits for every flagged file.
-  const gateRisks = blockingRisks(await loadGate(db, org_id));
+  // Each repository by its own gate (the org's, tightened by its .trustledger.yml).
+  const gateFor = await loadRepoGates(db, org_id, [...new Set(rows.map(r => r.repo).filter((x): x is string => !!x))]);
   if (activeRepos.length > 0) {
     const now = new Date().toISOString();
     for (const type of SELF_HEAL_TYPES) {
       const repos = [...new Set(rows.filter(r => r.alert_type === type && r.repo && ["firing", "acknowledged", "snoozed"].includes(r.status)).map(r => r.repo as string))]
         .filter(repo => activeRepos.includes(repo));
       if (repos.length === 0) continue;
-      const openChecks = await Promise.all(repos.map(repo => hasOpenRepoViolations(db, org_id, repo, type === "policy" ? gateRisks : undefined)));
+      const openChecks = await Promise.all(repos.map(repo => hasOpenRepoViolations(db, org_id, repo, type === "policy" ? blockingRisks(gateFor(repo)) : undefined)));
       const staleRepos = repos.filter((_, i) => !openChecks[i]);
       if (staleRepos.length === 0) continue;
       await db.from("alerts")
@@ -137,10 +138,13 @@ export async function GET(req: NextRequest) {
   const pending = rows.filter(r => r.alert_type === "policy" && r.scan_id && ["firing", "acknowledged", "snoozed"].includes(r.status));
   if (pending.length > 0) {
     const scanIds = [...new Set(pending.map(r => r.scan_id as string))];
+    const repoOfScan = new Map(pending.map(r => [r.scan_id as string, r.repo as string | null]));
+    const anyRisks = [...new Set(pending.flatMap(r => blockingRisks(gateFor(r.repo))))];
     const [{ data: vio }, { data: alertScans }] = await Promise.all([
       // the files that hold the merge (the gate), not every flagged file
-      gateRisks.length === 0 ? Promise.resolve({ data: [] })
-        : db.from("violations").select("scan_id, status").eq("org_id", org_id).in("scan_id", scanIds).in("risk_score", gateRisks),
+      // (each scan by its repository's gate: fetched for every level any of them blocks, filtered per scan below)
+      anyRisks.length === 0 ? Promise.resolve({ data: [] })
+        : db.from("violations").select("scan_id, status, risk_score").eq("org_id", org_id).in("scan_id", scanIds).in("risk_score", anyRisks),
       db.from("scans").select("id, repo_full_name, pr_number, created_at").eq("org_id", org_id).in("id", scanIds),
     ]);
     const scanInfo = new Map(((alertScans ?? []) as { id: string; repo_full_name: string; pr_number: number | null; created_at: string }[]).map(s => [s.id, s]));
@@ -148,7 +152,8 @@ export async function GET(req: NextRequest) {
     const repos = [...new Set([...scanInfo.values()].map(s => s.repo_full_name))];
     const { data: prScans } = prs.length === 0 ? { data: [] } : await db.from("scans")
       .select("id, repo_full_name, pr_number, created_at").eq("org_id", org_id).in("repo_full_name", repos).in("pr_number", prs);
-    const progress = progressByScan((vio ?? []) as { scan_id: string; status: string | null }[]);
+    const progress = progressByScan(((vio ?? []) as { scan_id: string; status: string | null; risk_score: string }[])
+      .filter(v => (blockingRisks(gateFor(scanInfo.get(v.scan_id)?.repo_full_name ?? repoOfScan.get(v.scan_id))) as string[]).includes(v.risk_score)));
     const latest = latestScanByPr((prScans ?? []) as { id: string; repo_full_name: string; pr_number: number | null; created_at: string }[]);
 
     const done: string[] = [];

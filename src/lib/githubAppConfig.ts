@@ -21,7 +21,8 @@ export const GITHUB_APP_PERMISSIONS = {
 } as const;
 
 /** Webhook events, as the manifest names them: the two api/webhook/github acts on. */
-export const GITHUB_APP_EVENTS = ["pull_request", "check_run"] as const;
+// push: default-branch pushes only, for baseline scans and the repository's .trustledger.yml (other pushes are ignored).
+export const GITHUB_APP_EVENTS = ["pull_request", "check_run", "push"] as const;
 
 /** How GitHub's "Register new GitHub App" form labels each permission and event, and why TrustLedger needs it. */
 export const PERMISSION_FORM: Record<keyof typeof GITHUB_APP_PERMISSIONS, { label: string; why: string }> = {
@@ -33,6 +34,7 @@ export const PERMISSION_FORM: Record<keyof typeof GITHUB_APP_PERMISSIONS, { labe
 export const EVENT_FORM: Record<(typeof GITHUB_APP_EVENTS)[number], string> = {
   pull_request: "Pull request",
   check_run:    "Check run",
+  push:         "Push",
 };
 export const ACCESS_LABEL = { read: "Read-only", write: "Read and write" } as const;
 

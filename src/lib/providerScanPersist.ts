@@ -44,7 +44,7 @@ export interface ProviderScanInput {
 export async function persistProviderScan(db: Db, s: ProviderScanInput): Promise<{ scanId: string | null; blocking: number }> {
   const { orgId, result } = s;
   const triage: Map<string, TriageDecision> = await loadTriage(db, orgId, s.repo).catch(() => new Map());
-  const gate = await loadGate(db, orgId);
+  const gate = await loadGate(db, orgId, s.repo);
 
   const { data: repoRec } = await db.from("repositories")
     .upsert({ org_id: orgId, repo_full_name: s.repo, default_branch: "main" }, { onConflict: "org_id,repo_full_name" })

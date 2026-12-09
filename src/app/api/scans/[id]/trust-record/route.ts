@@ -38,7 +38,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       allRows((f, t) => db.from("attestations").select("file_path, reviewer_email, reviewer_github, payload_hash, created_at")
         .eq("scan_id", scan.id).order("file_path", { ascending: true }).range(f, t)),
       // the org's merge gate, the same count the GitHub check uses (lib/mergeGate.ts)
-      loadGate(db, auth.org_id).then(gate => countOpenBlocking(db, scan.id, gate, auth.org_id)),
+      loadGate(db, auth.org_id, scan.repo_full_name).then(gate => countOpenBlocking(db, scan.id, gate, auth.org_id)),
       db.from("organizations").select("name").eq("id", auth.org_id).single(),
       loadTriage(db, auth.org_id, scan.repo_full_name),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

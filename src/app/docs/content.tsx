@@ -217,6 +217,24 @@ function PrIntegration() {
         <li><strong>Attest the file</strong> — a named reviewer signs off on the file as it is (see <Link href="/docs/attestation">Attestation</Link>); the check run is re-synchronised.</li>
         <li><strong>Triage the finding</strong> — a security reviewer or admin marks it a false positive or accepts its risk, with a reason and optionally an expiry. The decision follows the finding&apos;s stable fingerprint across pushes and pull requests, takes effect on the next scan, and is written to the audit log.</li>
       </ul>
+      <h2>Per-repository policy: <code>.trustledger.yml</code></h2>
+      <p>A repository can tighten the organisation&apos;s gate with a <code>.trustledger.yml</code> at its root:</p>
+      <Code>{`version: 1
+gate:
+  block_on: [critical, high, medium]   # risk levels whose unattested files block the merge
+  signoffs:                            # distinct reviewers a file needs (1-3)
+    critical: 2
+    high: 2
+  allow_self_attestation: false        # may a PR's author sign off its own files`}</Code>
+      <ul>
+        <li><strong>Read from the default branch only.</strong> It is synced when a push to the default branch changes it, so a pull request cannot change the policy it is judged by.</li>
+        <li><strong>Tighten-only.</strong> The organisation&apos;s Settings are the floor: the file can block more risk levels, require more sign-offs and forbid self-attestation, never the reverse. A setting that would loosen the gate has no effect, and the repository page says so.</li>
+        <li><strong>Strict format.</strong> Unknown keys are errors, so a typo is reported, not silently ignored. A rejected file leaves the last valid policy in force; deleting the file returns the repository to the organisation&apos;s gate.</li>
+        <li><strong>Audited.</strong> Every change, removal and rejection is written to the audit log, with the commit and who pushed it.</li>
+      </ul>
+      <p>The repository page shows the policy in force and where it came from.</p>
+      <h2>Default-branch security debt</h2>
+      <p>Each push to the default branch is also scanned as a <em>baseline</em>: the security findings the branch itself carries, apart from what any pull request adds. It is shown on the repository page with its trend over 90 days. Baselines don&apos;t count toward the plan&apos;s monthly scans, don&apos;t raise alerts and never block a merge. The first baseline reads the whole repository (up to 3,000 source files); later ones re-scan only the files each push changed. A repository is baselined at most once every six hours.</p>
       <h2>Policies</h2>
       <p>Two presets exist. <em>Standard</em> blocks CRITICAL and HIGH files until one attestation each and flags files over 65% AI-generated for review. <em>Strict</em> also blocks MEDIUM files, requires two attestations for CRITICAL files and a designated reviewer, and flags files over 50%.</p>
     </>

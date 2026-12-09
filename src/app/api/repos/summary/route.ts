@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase";
 import { verifyApiKey } from "../../_middleware";
 import { safeError } from "@/lib/errors";
+import { repoPolicyView } from "@/lib/repoPolicySync";
 import {
   buildRepoSummary, overrideKey,
   type SummaryAttestationRow, type SummaryFileRow, type SummaryScanRow, type SummaryViolationRow,
@@ -87,7 +88,10 @@ export async function GET(req: NextRequest) {
     for (const o of overrideRows) if (wanted.has(o.violation_id)) overrides[o.violation_id] = o.status;
 
     const summary = buildRepoSummary({ scans, latestFiles, prFiles, attestations, violations, overrides });
+    // .trustledger.yml in force (lib/repoPolicy.ts); null before the migration. Never fails the page.
+    const policy = await repoPolicyView(db, org_id, repo).catch(() => null);
     return NextResponse.json({
+      policy,
       repo: repoRow ? { name: repoRow.repo_full_name, default_branch: repoRow.default_branch, is_active: repoRow.is_active, connected_at: repoRow.created_at } : { name: repo, default_branch: null, is_active: false, connected_at: null },
       scope: ownLogin || role === "developer" ? "own" : "org",
       open_secrets: secrets.count ?? 0,

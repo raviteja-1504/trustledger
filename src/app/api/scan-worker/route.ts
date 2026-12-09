@@ -20,6 +20,8 @@ import {
   getPRFiles,
   getPRHeadSha,
   getCommitDiff,
+  listRepoTree,
+  compareCommits,
   fetchFileContents,
   updateCheckRun,
   buildCheckSummary,
@@ -57,6 +59,7 @@ import { runWithTrace, newTraceId, adoptTraceId, annotateTrace } from "@/lib/tra
 import { recordEvent } from "@/lib/opsEvents";
 import { reportServerError } from "@/lib/serverErrors";
 import { logger } from "@/lib/logger";
+import { runBaselineScan, BaselineRetryableError } from "@/lib/baselineScan";
 
 const MAX_WORKER_BODY_BYTES = 10 * 1024 * 1024;
 
@@ -206,6 +209,9 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
     if (claim.ledger) { ledger.orgId = orgId; ledger.jobId = job.job_id; ledger.attempts = claim.attempts; }
   }
 
+  // A default-branch baseline (lib/baselineScan.ts): its own pipeline and table, no check run, no PR.
+  if (job.kind === "baseline") return runBaselineJob(db, job, startedAt);
+
   // Idempotency: if a scan for this commit already exists, skip (QStash retry safety). Scoped to this job's
   // org: the same repo connected to two orgs must never have one org's scan count as the other's.
   const { data: existing } = await db
@@ -227,7 +233,7 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
       try {
         const { token: retryToken } = await getInstallationToken(installationId);
         // (no org can't happen here -- `existing` was found by org -- but if it did, stay blocked)
-        const openViolations = orgId ? await countOpenBlocking(db, existing.id, await loadGate(db, orgId), orgId) : 1;
+        const openViolations = orgId ? await countOpenBlocking(db, existing.id, await loadGate(db, orgId, repoFullName), orgId) : 1;
         const retryConcl: "success" | "action_required" = openViolations > 0 ? "action_required" : "success";
         await updateCheckRun(retryToken, owner, repoName, checkRunId, {
           name: "TrustLedger AI Governance", status: "completed",
@@ -673,7 +679,7 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
         // positive -- findingLifecycle.ts): a file whose HIGH/CRITICAL findings were all accepted no longer
         // raises a violation. The stored scan_files keep every finding either way.
         // MEDIUM files are violations too while the org's gate blocks them (organizations.block_on_medium, lib/mergeGate.ts).
-        const blockMedium = (await loadGate(db, orgId)).block_on_medium === true;
+        const blockMedium = (await loadGate(db, orgId, repoFullName)).block_on_medium === true;
         const violationFiles = result.files.filter(f => {
           const risk = triage.size ? calculateRisk(unsuppressed(f.indicators, triage), f.ai_percentage) : f.risk_score;
           return risk === "CRITICAL" || risk === "HIGH" || (blockMedium && risk === "MEDIUM");
@@ -817,7 +823,7 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
               // (check repo-wide, not just this scan, because multiple scans of the
               // same PR each create their own alert). Dedup-aware: see
               // lib/repoViolations.ts for why a naive row count is wrong here.
-              if (!(await hasOpenRepoViolations(db, orgId, repoFullName, blockingRisks(await loadGate(db, orgId))))) {
+              if (!(await hasOpenRepoViolations(db, orgId, repoFullName, blockingRisks(await loadGate(db, orgId, repoFullName))))) {
                 await db.from("alerts")
                   .update({ status: "resolved", resolved_at: now })
                   .eq("org_id", orgId)
@@ -929,7 +935,7 @@ async function handle(req: NextRequest, ledger: LedgerRun = {}) {
     if (checkRunId) {
       let conclusion: "success" | "action_required" | "neutral" = "success";
       // The org's merge gate: HIGH files block only while "Block HIGH" is on (lib/mergeGate.ts).
-      const gate = await loadGate(db, orgId);
+      const gate = await loadGate(db, orgId, repoFullName);
       if (orgId) {
         if (await countOpenBlocking(db, result.scan_id, gate, orgId)) conclusion = "action_required";
       } else {
@@ -1059,5 +1065,43 @@ ${cutByBudget} file${cutByBudget === 1 ? "" : "s"} got pattern checks only. Push
       } catch { /* don't mask the original error */ }
     }
     return safeError(err, { code: "scan_failed", message: "The scan could not be completed due to an internal error. Push a new commit to retry." });
+  }
+}
+
+/** A default-branch baseline scan (lib/baselineScan.ts). 5xx = GitHub was unreadable, so the queue retries it. */
+async function runBaselineJob(db: ReturnType<typeof createServiceClient>, job: ScanJob, startedAt: number): Promise<NextResponse> {
+  if (!job.org_id) return NextResponse.json({ ok: true, skipped: true, reason: "no_org" });
+  const [owner, repoName] = job.repo_full_name.split("/");
+  try {
+    const { token } = await getInstallationToken(job.installation_id);
+    const warm = await ensureTaintEngines();
+    if (!warm.ready) logger.warn("Data-flow engines not all ready for a baseline scan", { engines_warm_ms: warm.ms });
+    const orgId = job.org_id;
+    const outcome = await runBaselineScan(db, { org_id: orgId, repo_full_name: job.repo_full_name, branch: job.branch, head_sha: job.head_sha }, {
+      listRepoTree:      sha => listRepoTree(token, owner, repoName, sha),
+      compareCommits:    (base, head) => compareCommits(token, owner, repoName, base, head),
+      fetchFileContents: (sha, paths) => fetchFileContents(token, owner, repoName, sha, paths),
+      scan: (files, missing) => runScan({
+        time_budget_ms: Math.max(MIN_ANALYSIS_BUDGET_MS, SCAN_BUDGET_MS - (Date.now() - startedAt)),
+        repo: job.repo_full_name, pr_number: 0, commit_sha: job.head_sha, branch: job.branch,
+        missing_content_paths: missing, all_file_paths: files.map(f => f.path), files,
+      }),
+      loadTriage:  () => loadTriage(db, orgId, job.repo_full_name),
+      isScannable,
+    });
+    await recordEvent({
+      kind: "scan.completed", duration_ms: Date.now() - startedAt, message: "Default-branch baseline",
+      data: outcome.status === "saved"
+        ? { baseline: true, mode: outcome.mode, files_scanned: outcome.files_scanned, files_inherited: outcome.files_inherited, complete: outcome.complete, open: outcome.summary.open }
+        : { baseline: true, skipped: outcome.reason },
+    });
+    return outcome.status === "saved"
+      ? NextResponse.json({ ok: true, baseline_id: outcome.id, mode: outcome.mode, files_scanned: outcome.files_scanned })
+      : NextResponse.json({ ok: true, skipped: true, reason: outcome.reason });
+  } catch (err) {
+    reportServerError(err, { code: "baseline_scan_failed" });
+    await recordEvent({ kind: "scan.failed", duration_ms: Date.now() - startedAt, message: "Default-branch baseline failed", data: { baseline: true, error: err instanceof Error ? err.message : String(err) } });
+    // A fixed code, not the error's text: the details are in the ops event and the error report above.
+    return NextResponse.json({ error: err instanceof BaselineRetryableError ? "baseline_github_unreadable" : "baseline_scan_failed" }, { status: 503 });
   }
 }

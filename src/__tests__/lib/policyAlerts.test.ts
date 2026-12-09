@@ -83,3 +83,18 @@ describe("helpers", () => {
     expect(policyAlertText("acme/api", 7, ["HIGH", "HIGH"])).toEqual({ severity: "P2", title: "2 unattested files in api PR #7", body: "2 HIGH files require attestation before merge." });
   });
 });
+
+it("each PR is judged by its repository's gate: a .trustledger.yml that blocks MEDIUM raises the alert there only", async () => {
+  const db = fakeSupabase({
+    organizations: [{ id: ORG, block_on_critical: true, block_on_high: true }],
+    repositories: [{ org_id: ORG, repo_full_name: "acme/strict", policy: { block_on: ["MEDIUM"] } }],
+    scans: [
+      { id: "m1", org_id: ORG, repo_full_name: "acme/strict", pr_number: 1, created_at: ago(1) },
+      { id: "m2", org_id: ORG, repo_full_name: "acme/plain", pr_number: 1, created_at: ago(1) },
+    ],
+    violations: [vio("m1", "a.ts", "MEDIUM"), vio("m2", "b.ts", "MEDIUM")],
+    alerts: [],
+  });
+  expect(await ensurePolicyAlerts(db.client, ORG)).toBe(1);
+  expect(rows(db, "alerts").map(a => a.scan_id)).toEqual(["m1"]);
+});

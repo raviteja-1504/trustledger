@@ -7,7 +7,7 @@
  * Only a scan that never had a policy alert gets one: a reviewer who resolved it by hand isn't overruled, and an
  * older push of the PR is the newer push's business (alertProgress.ts closes it as superseded).
  */
-import { blockingRisks, loadGate } from "./mergeGate";
+import { blockingRisks, loadRepoGates } from "./mergeGate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
@@ -62,14 +62,18 @@ async function inChunks<T>(ids: readonly string[], q: (chunk: string[], from: nu
  */
 export async function ensurePolicyAlerts(db: Db, orgId: string, opts: { scanIds?: readonly string[] } = {}): Promise<number> {
   try {
-    const risks = blockingRisks(await loadGate(db, orgId));
-    if (risks.length === 0) return 0;
     const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
     const { data: scans } = await db.from("scans").select("id, repo_full_name, pr_number, created_at")
       .eq("org_id", orgId).gte("created_at", since).order("created_at", { ascending: false }).limit(PAGE);
     let latest = latestScanPerPr((scans ?? []) as ScanRow[]);
     if (opts.scanIds) latest = latest.filter(s => opts.scanIds!.includes(s.id));
     if (latest.length === 0) return 0;
+    // Each scan is judged by its repository's gate (the org's, tightened by that repository's .trustledger.yml).
+    const gateFor = await loadRepoGates(db, orgId, latest.map(s => s.repo_full_name));
+    latest = latest.filter(s => blockingRisks(gateFor(s.repo_full_name)).length > 0);
+    if (latest.length === 0) return 0;
+    const risks = [...new Set(latest.flatMap(s => blockingRisks(gateFor(s.repo_full_name))))];
+    const repoOf = new Map(latest.map(s => [s.id, s.repo_full_name]));
     const ids = latest.map(s => s.id);
 
     const [open, alerts] = await Promise.all([
@@ -80,7 +84,7 @@ export async function ensurePolicyAlerts(db: Db, orgId: string, opts: { scanIds?
     ]);
     const hasAlert = new Set(alerts.map(a => a.scan_id));
     const openRisks = new Map<string, string[]>();
-    for (const v of open) openRisks.set(v.scan_id, [...(openRisks.get(v.scan_id) ?? []), v.risk_score]);
+    for (const v of open) if ((blockingRisks(gateFor(repoOf.get(v.scan_id))) as string[]).includes(v.risk_score)) openRisks.set(v.scan_id, [...(openRisks.get(v.scan_id) ?? []), v.risk_score]);
 
     const rows = latest.filter(s => !hasAlert.has(s.id) && (openRisks.get(s.id)?.length ?? 0) > 0).map(s => {
       const text = policyAlertText(s.repo_full_name, s.pr_number!, openRisks.get(s.id)!);

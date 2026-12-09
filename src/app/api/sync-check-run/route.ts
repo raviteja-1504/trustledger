@@ -162,7 +162,7 @@ export async function POST(req: NextRequest) {
   // ── Count the files the org's merge gate blocks on, and their attestations ──
   // (CRITICAL, and HIGH unless "Block HIGH" is off -- lib/mergeGate.ts). Other HIGH files still need review;
   // they just don't hold the check.
-  const risks = blockingRisks(await loadGate(db, org_id));
+  const risks = blockingRisks(await loadGate(db, org_id, scan.repo_full_name));
   const { count: totalBlocking } = risks.length === 0 ? { count: 0 } : await db
     .from("scan_files")
     .select("id", { count: "exact", head: true })

@@ -15,12 +15,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { waitUntil } from "@vercel/functions";
 import { createServiceClient } from "@/lib/supabase";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
-import { verifyWebhookSignature, getInstallationToken, createCheckRun, updateCheckRun } from "@/lib/github";
+import { verifyWebhookSignature, getInstallationToken, createCheckRun, updateCheckRun, fetchRepoFile } from "@/lib/github";
 import { enqueueScan } from "@/lib/queue";
 import { runWithTrace, annotateTrace, traceIdFrom, currentTrace } from "@/lib/trace";
 import { recordEvent } from "@/lib/opsEvents";
 import { checkScanAllowed } from "@/lib/planGate";
 import { reportServerError } from "@/lib/serverErrors";
+import { shouldQueueBaseline } from "@/lib/baselineScan";
+import { syncRepoPolicy, pushTouchesPolicy } from "@/lib/repoPolicySync";
+import { POLICY_PATH } from "@/lib/repoPolicy";
 
 // Trace ID = GitHub's delivery GUID (X-GitHub-Delivery), the same ID shown under the App's "Recent Deliveries",
 // so a delivery seen on GitHub can be looked up on the Trace page and vice versa.
@@ -29,8 +32,8 @@ export async function POST(req: NextRequest) {
 }
 
 // Maximum webhook body size: 10 MB. GitHub's documented max payload is ~25 MB for
-// push events, but TrustLedger only acts on pull_request and check_run events whose
-// real-world payloads are well under 1 MB. Reject anything larger before HMAC
+// push events; TrustLedger acts on pull_request, check_run and default-branch push events, and a push too large for
+// this cap only loses that one baseline (the next push's baseline compares against the last saved one). Reject anything larger before HMAC
 // computation so a malformed or malicious large body can't exhaust CPU.
 const MAX_WEBHOOK_BODY_BYTES = 10 * 1024 * 1024;
 
@@ -346,6 +349,82 @@ async function handleDelivery(req: NextRequest, ctx: { registeredGuid?: string }
     );
 
     return NextResponse.json({ ok: true, queued: true, check_run_id: checkRunId });
+  }
+
+  // ── Push to the default branch: queue a baseline scan (lib/baselineScan.ts) ─────────────────────────────────────────
+  // Measures the security debt the branch carries; no check run, no comment, not counted toward the plan's scans.
+  if (event === "push") {
+    const repo = payload.repository as Record<string, unknown> | null | undefined;
+    const repoFullName = typeof repo?.full_name === "string" ? repo.full_name : "";
+    const defaultBranch = typeof repo?.default_branch === "string" ? repo.default_branch : "";
+    const after = typeof payload.after === "string" ? payload.after : "";
+    if (!repoFullName || !defaultBranch || payload.ref !== `refs/heads/${defaultBranch}`) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "not_default_branch" });
+    }
+    if (payload.deleted === true || !/^[0-9a-f]{40}$/.test(after) || /^0+$/.test(after)) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "no_commit" });
+    }
+    if (!installationId) return NextResponse.json({ ok: true, skipped: true, reason: "installation_not_linked" });
+    const owner = repoFullName.split("/")[0];
+    const db = createServiceClient();
+    const { data: orgRecord } = await db
+      .from("organizations")
+      .select("id")
+      .in("github_org", [...new Set([owner, owner.toLowerCase()])])
+      .limit(1)
+      .maybeSingle();
+    const orgId = orgRecord?.id ?? null;
+    annotateTrace({ org_id: orgId, repo: repoFullName });
+    if (!orgId) return NextResponse.json({ ok: true, skipped: true, reason: "installation_not_linked" });
+
+    // Policy as code (lib/repoPolicy.ts): sync .trustledger.yml from the default branch when this push touched it, or the
+    // repository has never been synced. Independent of the baseline throttle below: a policy change is never skipped.
+    let policySync = false;
+    const { data: policyRow } = await db.from("repositories").select("policy_sha")
+      .eq("org_id", orgId).eq("repo_full_name", repoFullName).maybeSingle() as { data: { policy_sha: string | null } | null };
+    if (policyRow && (pushTouchesPolicy(payload) || !policyRow.policy_sha)) {
+      policySync = true;
+      const pusher = typeof (payload.sender as Record<string, unknown> | undefined)?.login === "string" ? (payload.sender as { login: string }).login : null;
+      const [o, n] = repoFullName.split("/");
+      waitUntil(
+        syncRepoPolicy(db, { orgId, repo: repoFullName, sha: after, pusher }, async () => {
+          const { token } = await getInstallationToken(installationId);
+          return fetchRepoFile(token, o, n, POLICY_PATH, after, 1024 * 1024);
+        }).then(
+          out => recordEvent({ kind: "webhook.received", message: `repository policy sync: ${out.status}`, data: { head_sha: after, ...("error" in out && out.error ? { error: out.error } : {}) } }),
+          err => { reportServerError(err, { code: "repo_policy_sync_failed" }); },
+        ),
+      );
+    }
+
+    const verdict = await shouldQueueBaseline(db, orgId, repoFullName);
+    if (!verdict.ok) return NextResponse.json({ ok: true, skipped: true, reason: verdict.reason, policy_sync: policySync });
+
+    void recordEvent({ kind: "webhook.received", message: "push to the default branch", data: { head_sha: after, branch: defaultBranch } });
+    waitUntil(
+      enqueueScan({
+        kind:             "baseline",
+        org_id:           orgId,
+        installation_id:  installationId,
+        repo_full_name:   repoFullName,
+        pr_number:        0,
+        head_sha:         after,
+        branch:           defaultBranch,
+        pr_author:        null,
+        before_sha:       null,
+        action:           "push",
+        check_run_id:     null,
+        delivery_id:      null,
+        trace_id:         currentTrace()?.trace_id,
+      }).then(
+        () => recordEvent({ kind: "scan.queued", data: { head_sha: after, action: "push", baseline: true } }),
+        err => {
+          reportServerError(err, { code: "enqueue_failed" });
+          return recordEvent({ kind: "scan.enqueue_failed", message: "Couldn't queue the baseline scan", data: { error: err instanceof Error ? err.message : String(err) } });
+        },
+      ),
+    );
+    return NextResponse.json({ ok: true, queued: true, baseline: true, policy_sync: policySync });
   }
 
   // Unknown event — ack

@@ -18,11 +18,15 @@ import { useScansRealtime } from "@/lib/realtime";
 import type { RiskLevel } from "@/types";
 import type { FileStatus, RepoFile, RepoSummary } from "@/lib/repoSummary";
 import { LoadingBlock } from "@/components/Loading";
+import SecurityDebtPanel from "@/components/repo/SecurityDebtPanel";
+import RepoPolicyPanel from "@/components/repo/RepoPolicyPanel";
+import type { RepoPolicyView } from "@/lib/repoPolicySync";
 
 interface SummaryResponse extends RepoSummary {
   repo: { name: string; default_branch: string | null; is_active: boolean; connected_at: string | null };
   scope: "org" | "own";
   open_secrets: number;
+  policy?: RepoPolicyView | null;
 }
 
 const STATUS: Record<FileStatus, { label: string; cls: string }> = {
@@ -152,6 +156,10 @@ export default function RepoDetailPage() {
                 <ul className="divide-y divide-gray-50">{files.map(f => <FileRow key={f.file_path} f={f} scanId={data.latest_scan!.scan_id} tz={tz} />)}</ul>
               )}
             </section>
+
+            {data.policy && <RepoPolicyPanel view={data.policy} tz={tz} />}
+
+            <SecurityDebtPanel repo={repo} tz={tz} />
 
             {/* Pull requests */}
             <section aria-label="Pull requests" className="section-card overflow-hidden">

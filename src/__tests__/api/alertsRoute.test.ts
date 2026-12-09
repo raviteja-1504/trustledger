@@ -73,3 +73,24 @@ it("with it on, the HIGH files count as before", async () => {
   const { alerts } = await (await GET(new NextRequest(new URL("/api/alerts?limit=200", "https://app.example")))).json() as { alerts: Array<{ id: string; status: string; progress?: { open: number; total: number } }> };
   expect(alerts.find(a => a.id === "a2")).toMatchObject({ status: "firing", progress: { open: 1, total: 7 } });
 });
+
+it("a repository whose .trustledger.yml blocks MEDIUM: its MEDIUM files count toward the PR's progress", async () => {
+  rows("organizations").push({ id: ORG, block_on_critical: true, block_on_high: true });
+  db.tables.repositories = [{ org_id: ORG, repo_full_name: "acme/sast", policy: { block_on: ["MEDIUM"] } }];
+  rows("violations").push({ id: "s2-med", org_id: ORG, scan_id: "s2", file_path: "med.ts", risk_score: "MEDIUM", status: "open" });
+  const { alerts } = await (await GET(new NextRequest(new URL("/api/alerts?limit=200", "https://app.example")))).json() as { alerts: Array<{ id: string; status: string; progress?: { open: number; total: number } }> };
+  expect(alerts.find(a => a.id === "a2")).toMatchObject({ status: "firing", progress: { open: 2, total: 7 } });
+});
+
+it("each PR by its own repository's gate: MEDIUM blocks in the repository that asked for it, not in another one", async () => {
+  rows("organizations").push({ id: ORG, block_on_critical: true, block_on_high: true });
+  db.tables.repositories = [{ org_id: ORG, repo_full_name: "acme/sast", policy: { block_on: ["MEDIUM"] } }];
+  rows("scans").push({ id: "p1", org_id: ORG, repo_full_name: "acme/plain", pr_number: 30, created_at: "2026-10-02T00:00:00Z" });
+  rows("alerts").push({ ...alert("a4", "p1"), repo: "acme/plain" });
+  rows("violations").push(
+    { id: "p1-h", org_id: ORG, scan_id: "p1", file_path: "h.ts", risk_score: "HIGH", status: "resolved" },
+    { id: "p1-m", org_id: ORG, scan_id: "p1", file_path: "m.ts", risk_score: "MEDIUM", status: "open" },
+  );
+  const { alerts } = await (await GET(new NextRequest(new URL("/api/alerts?limit=200", "https://app.example")))).json() as { alerts: Array<{ id: string; status: string; progress?: { open: number; total: number } }> };
+  expect(alerts.find(a => a.id === "a4")).toMatchObject({ status: "resolved", progress: { open: 0, total: 1 } });
+});

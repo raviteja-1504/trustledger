@@ -354,6 +354,65 @@ export async function getCommitDiff(
   }
 }
 
+const ghHeaders = (token: string) => ({
+  Authorization: `token ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+});
+
+/**
+ * Every file path at `sha` (one request: the recursive tree). `truncated` is GitHub saying the tree was too large to list in
+ * full. Null when the tree can't be read.
+ */
+export async function listRepoTree(token: string, owner: string, repo: string, sha: string): Promise<{ paths: string[]; truncated: boolean } | null> {
+  try {
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(sha)}?recursive=1`, { headers: ghHeaders(token) });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const data = await res.json() as { tree?: Array<{ path?: string; type?: string }>; truncated?: boolean };
+    return { paths: (data.tree ?? []).filter(t => t.type === "blob" && typeof t.path === "string").map(t => t.path!), truncated: !!data.truncated };
+  } catch { return null; }
+}
+
+/**
+ * One file's text at `ref`. null = the file does not exist there (404); undefined = it could not be read (any other
+ * failure, or over `maxBytes`) -- callers must not treat a read failure as "the file was deleted".
+ */
+export async function fetchRepoFile(token: string, owner: string, repo: string, path: string, ref: string, maxBytes: number): Promise<string | null | undefined> {
+  try {
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, { headers: ghHeaders(token) });
+    if (res.status === 404) { await res.body?.cancel(); return null; }
+    if (!res.ok) { await res.body?.cancel(); return undefined; }
+    const data = await res.json() as { type?: string; size?: number; content?: string; encoding?: string };
+    if (data.type !== "file" || data.encoding !== "base64" || typeof data.content !== "string" || (data.size ?? 0) > maxBytes) return undefined;
+    return Buffer.from(data.content, "base64").toString("utf8");
+  } catch { return undefined; }
+}
+
+// The compare API lists at most this many files; at or past it the list may be cut short.
+export const COMPARE_MAX_FILES = 300;
+
+/**
+ * What changed between two commits: paths whose content changed (added, modified, renamed-to) and paths that are gone
+ * (removed, renamed-from). Null when the comparison can't be made (unknown commit, history rewritten by a force push) or
+ * the file list may be incomplete -- the caller then reads the whole tree instead of trusting a partial diff.
+ */
+export async function compareCommits(token: string, owner: string, repo: string, base: string, head: string): Promise<{ changed: Set<string>; removed: Set<string> } | null> {
+  try {
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, { headers: ghHeaders(token) });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const data = await res.json() as { status?: string; files?: Array<{ filename: string; status: string; previous_filename?: string }> };
+    // "diverged" / "behind": head is not a descendant of base (a force push), so base's results don't describe head's history.
+    if (data.status !== "ahead" && data.status !== "identical") return null;
+    const files = data.files ?? [];
+    if (files.length >= COMPARE_MAX_FILES) return null;
+    const changed = new Set<string>(), removed = new Set<string>();
+    for (const f of files) {
+      if (f.status === "removed") removed.add(f.filename);
+      else changed.add(f.filename);
+      if (f.previous_filename) removed.add(f.previous_filename);
+    }
+    return { changed, removed };
+  } catch { return null; }
+}
+
 // ── Check runs ────────────────────────────────────────────────────────────────
 
 export type CheckConclusion = "success" | "failure" | "neutral" | "cancelled" | "action_required";

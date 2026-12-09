@@ -54,7 +54,8 @@ export type AuditEventType =
   | "ai_tool_policy_changed" | "shadow_ai_triaged"
   | "member_sessions_revoked"
   | "org_deletion_requested" | "org_deletion_cancelled" | "org_deletion_started" | "org_deleted"
-  | "audit_forks_reviewed";
+  | "audit_forks_reviewed"
+  | "repo_policy_changed";
 
 /**
  * Events that must be on record: an action that changes who can do what, how the product is configured, what leaves it, or

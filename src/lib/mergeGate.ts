@@ -8,6 +8,8 @@
  * Fails closed: a setting that is missing (an org row from before the columns, a read error) blocks.
  */
 
+import { applyRepoPolicy, readStoredPolicy, type RepoPolicy } from "./repoPolicy";
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
 
@@ -69,9 +71,31 @@ export function gateFromRow(data: GateRow | null | undefined): GateSettings {
 
 const FULL_COLUMNS = "block_on_critical, block_on_high, block_on_medium, signoffs_critical, signoffs_high, signoffs_medium, require_two_reviewers, allow_self_attestation";
 
-/** The org's gate settings; anything unreadable counts as "blocks". */
-export async function loadGate(db: Db, orgId: string | null | undefined): Promise<GateSettings> {
+/**
+ * The org's gate settings; anything unreadable counts as "blocks". With `repoFullName`, tightened by that repository's
+ * `.trustledger.yml` policy (lib/repoPolicy.ts: tighten-only, synced from the default branch).
+ */
+export async function loadGate(db: Db, orgId: string | null | undefined, repoFullName?: string | null): Promise<GateSettings> {
   if (!orgId) return { ...DEFAULT_GATE };
+  const org = await loadOrgGate(db, orgId);
+  if (!repoFullName) return org;
+  const policies = await loadRepoPolicies(db, orgId, [repoFullName]);
+  return applyRepoPolicy(org, policies.get(repoFullName));
+}
+
+/** One gate per repository, for code that judges several repositories' scans at once (alerts). One read per table. */
+export async function loadRepoGates(db: Db, orgId: string, repos: readonly string[]): Promise<(repo: string | null | undefined) => GateSettings> {
+  const org = await loadOrgGate(db, orgId);
+  const policies = repos.length ? await loadRepoPolicies(db, orgId, [...new Set(repos)]) : new Map<string, RepoPolicy>();
+  const cache = new Map<string, GateSettings>();
+  return repo => {
+    if (!repo) return org;
+    if (!cache.has(repo)) cache.set(repo, applyRepoPolicy(org, policies.get(repo)));
+    return cache.get(repo)!;
+  };
+}
+
+async function loadOrgGate(db: Db, orgId: string): Promise<GateSettings> {
   try {
     const full = await db.from("organizations").select(FULL_COLUMNS).eq("id", orgId).maybeSingle();
     if (!full.error) return gateFromRow(full.data);
@@ -81,6 +105,21 @@ export async function loadGate(db: Db, orgId: string | null | undefined): Promis
   } catch {
     return { ...DEFAULT_GATE };
   }
+}
+
+// Repository policies only ever tighten the org's gate, so an unreadable one (no column yet, a read error) leaves the org's
+// gate in force -- never looser than what the organisation set.
+async function loadRepoPolicies(db: Db, orgId: string, repos: string[]): Promise<Map<string, RepoPolicy>> {
+  const out = new Map<string, RepoPolicy>();
+  try {
+    const { data, error } = await db.from("repositories").select("repo_full_name, policy").eq("org_id", orgId).in("repo_full_name", repos);
+    if (error) return out;
+    for (const r of (data ?? []) as Array<{ repo_full_name: string; policy: unknown }>) {
+      const p = readStoredPolicy(r.policy);
+      if (p) out.set(r.repo_full_name, p);
+    }
+  } catch { /* org gate only */ }
+  return out;
 }
 
 /** Open (unresolved) violations of `scanId` that block its merge. */

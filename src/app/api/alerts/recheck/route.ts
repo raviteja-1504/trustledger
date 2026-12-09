@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
   // since the user only ever attests files visible in the current scan's
   // file list. That stale row kept the count above zero forever.
   // Policy alerts mean "merge blocked": only what the org's gate blocks on keeps them open (lib/mergeGate.ts).
-  if (await hasOpenRepoViolations(db, org_id, scan.repo_full_name, blockingRisks(await loadGate(db, org_id)))) {
+  if (await hasOpenRepoViolations(db, org_id, scan.repo_full_name, blockingRisks(await loadGate(db, org_id, scan.repo_full_name)))) {
     return NextResponse.json({ resolved: false });
   }
 

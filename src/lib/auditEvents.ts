@@ -81,6 +81,7 @@ const META: Record<string, { label: string; category: AuditCategory; severity?: 
   policy_change:          { label: "Policy changed", category: "settings", severity: "warning" },
   org_settings_changed:   { label: "Settings changed", category: "settings", severity: "warning" },
   ai_tool_policy_changed: { label: "Approved AI tools changed", category: "settings", severity: "warning" },
+  repo_policy_changed:    { label: "Repository policy changed", category: "settings", severity: "warning" },
   shadow_ai_triaged:      { label: "Shadow AI detection triaged", category: "settings" },
   integration_connected:  { label: "Integration connected", category: "integrations" },
   repo_connected:         { label: "Repository connected", category: "integrations" },
@@ -203,6 +204,12 @@ export function describeAuditRow(row: AuditRow): AuditView {
       title = "Approved AI tools changed";
       add("Now approved", allowed.length ? allowed.join(", ") : "none");
       link = { href: "/shadow-ai", label: "Open Shadow AI" };
+      break;
+    }
+    case "repo_policy_changed": {
+      const change = str(p.change);
+      title = `.trustledger.yml ${change === "removed" ? "removed from" : change === "invalid" ? "rejected in" : "updated in"} ${str(p.repo) ?? "a repository"}`;
+      add("Commit", str(p.commit)?.slice(0, 9)); add("Pushed by", str(p.pusher)); add("Error", str(p.error));
       break;
     }
     case "risk_updated":
