@@ -185,6 +185,7 @@ const ALL_LINKS: Array<{
   { href: "/trust-score",     label: "TrustScore™",     icon: PostureIcon,     permission: null,  roles: ["admin","security_reviewer"] },
   // Threats
   { href: "/threats",         label: "Threats",         icon: ViolationsIcon,  permission: null                         },
+  { href: "/fix-first",       label: "Fix First",       icon: VulnIcon,        permission: null                         },
   // Code Risk
   { href: "/scans",           label: "Scan History",    icon: ScansNavIcon,    permission: null                         },
   { href: "/secrets",         label: "Secrets",         icon: SecretsIcon,     permission: null,  roles: ["admin","security_reviewer"] },
@@ -493,7 +494,7 @@ export default function Sidebar() {
         style={{ scrollbarWidth:"thin", scrollbarColor:"rgba(99,102,241,0.3) transparent" }}>
         {[
           { label:"Overview",    hrefs:["/dashboard","/analytics","/trust-score"] },
-          { label:"Threats",     hrefs:["/threats"] },
+          { label:"Threats",     hrefs:["/threats","/fix-first"] },
           { label:"Code Risk",   hrefs:["/scans","/secrets","/dependencies","/api-security"] },
           { label:"Compliance",  hrefs:["/compliance","/sla","/risk-register"] },
           { label:"Audit",       hrefs:["/audit","/reports","/rules"] },

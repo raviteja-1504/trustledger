@@ -17,55 +17,12 @@ import { buildRuleCatalog, type CatalogRule } from "@/lib/ruleCatalog";
 import { createServiceClient } from "@/lib/supabase";
 import { safeError } from "@/lib/errors";
 import { countRuleUsage, latestScanPerRepo, locationsForRule, previousScanPerRepo, type IndicatorRow, type RuleUsage } from "@/lib/ruleUsage";
-import { CAPS } from "@/lib/limits";
+import { scanFileRows, visibleScans } from "@/lib/latestScans";
 
 let cachedRules: CatalogRule[] | null = null;
 
-const PAGE = 1000;          // the project's PostgREST max_rows
-const MAX_ROWS = CAPS.tableRows.value;
-const IN_CHUNK = 200;
-type Page<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
-type Db = ReturnType<typeof createServiceClient>;
-
-async function all<T>(page: (from: number, to: number) => Page<T>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; from < MAX_ROWS; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw error;
-    out.push(...(data ?? []));
-    if (!data || data.length < PAGE) break;
-  }
-  return out;
-}
-
-async function indicatorRows(db: Db, orgId: string, scanIds: string[]): Promise<IndicatorRow[]> {
-  const rows: IndicatorRow[] = [];
-  for (let i = 0; i < scanIds.length; i += IN_CHUNK) {
-    const chunk = scanIds.slice(i, i + IN_CHUNK);
-    rows.push(...await all<IndicatorRow>((f, t) => db.from("scan_files").select("scan_id, file_path, risk_indicators")
-      .eq("org_id", orgId).in("scan_id", chunk).order("file_path", { ascending: true }).range(f, t) as unknown as Page<IndicatorRow>));
-  }
-  return rows;
-}
-
-/** The scans a viewer may see (a developer: their own pull requests'), newest first, for active repositories. */
-async function visibleScans(db: Db, orgId: string, role: string | undefined, userId: string | null | undefined) {
-  let ownLogin: string | null = null;
-  if (role === "developer") {
-    const { data: me } = userId
-      ? await db.from("org_members").select("github_login").eq("org_id", orgId).eq("user_id", userId).maybeSingle() as { data: { github_login?: string | null } | null }
-      : { data: null };
-    ownLogin = me?.github_login ?? null;
-    if (!ownLogin) return { scans: [], scope: "own" as const };
-  }
-  const { data: active } = await db.from("repositories").select("repo_full_name").eq("org_id", orgId).eq("is_active", true) as { data: { repo_full_name: string }[] | null };
-  const activeRepos = new Set((active ?? []).map(r => r.repo_full_name));
-  const scans = (await all<{ id: string; repo_full_name: string; created_at: string }>((f, t) => {
-    let q = db.from("scans").select("id, repo_full_name, created_at").eq("org_id", orgId);
-    if (ownLogin) q = q.eq("pr_author", ownLogin);
-    return q.order("created_at", { ascending: false }).order("id", { ascending: true }).range(f, t) as unknown as Page<{ id: string; repo_full_name: string; created_at: string }>;
-  })).filter(s => activeRepos.has(s.repo_full_name));
-  return { scans, scope: (ownLogin ? "own" : "org") as "own" | "org" };
+async function indicatorRows(db: ReturnType<typeof createServiceClient>, orgId: string, scanIds: string[]): Promise<IndicatorRow[]> {
+  return scanFileRows<IndicatorRow>(db, orgId, scanIds, "scan_id, file_path, risk_indicators");
 }
 
 async function usageFor(orgId: string, role: string | undefined, userId: string | null | undefined): Promise<{ usage: Record<string, RuleUsage>; scope: "org" | "own" }> {
