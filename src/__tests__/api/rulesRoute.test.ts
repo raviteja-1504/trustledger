@@ -70,6 +70,18 @@ describe("GET /api/rules", () => {
     expect(body.usage!["eval-exec"]).toMatchObject({ new: 1, fixed: 0 });
   });
 
+  it("a newer queued or failed scan is neither the latest nor the previous one", async () => {
+    seed({ scans: [
+      scan("a1", "o/api", "2026-10-01"), { ...scan("a-f", "o/api", "2026-10-03"), status: "failed" }, scan("a2", "o/api", "2026-10-05"),
+      { ...scan("a-q", "o/api", "2026-10-07"), status: "queued" }, scan("w1", "o/web", "2026-10-03"),
+    ] });
+    const { body } = await get();
+    expect(body.usage!["sql-injection"]).toMatchObject({ files: 2, repos: 2, compared: true });   // a2 against a1
+    expect(body.usage!["eval-exec"]).toMatchObject({ files: 1, new: 1 });
+    const { body: where } = await get("?rule=eval-exec");
+    expect((where as unknown as { locations: { scan_id: string }[] }).locations.map(l => l.scan_id)).toEqual(["a2"]);
+  });
+
   describe("?rule=<id>: every file the rule fires on", () => {
     type Loc = { locations: { repo: string; file_path: string; scan_id: string }[]; total: number; truncated: boolean; scope: string };
     const loc = async (q: string) => { const r = await get(q); return { res: r.res, body: r.body as unknown as Loc & { error?: string } }; };

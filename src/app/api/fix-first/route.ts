@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyApiKey } from "../_middleware";
 import { createServiceClient } from "@/lib/supabase";
 import { safeError } from "@/lib/errors";
-import { visibleScans, scanFileRows } from "@/lib/latestScans";
+import { completedScans, visibleScans, scanFileRows } from "@/lib/latestScans";
 import { latestScanPerRepo } from "@/lib/ruleUsage";
 import { loadOrgTriage } from "@/lib/findingTriageStore";
 import { rankFindings, type FindingFileRow } from "@/lib/fixFirst";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   try {
     const db = createServiceClient();
     const { scans, scope } = await visibleScans(db, auth.org_id!, auth.role, auth.user_id);
-    const latest = latestScanPerRepo(scans);
+    const latest = latestScanPerRepo(completedScans(scans));
     const [rows, triage] = await Promise.all([
       scanFileRows<FindingFileRow>(db, auth.org_id!, [...latest.keys()], "scan_id, file_path, indicators"),
       loadOrgTriage(db, auth.org_id!),

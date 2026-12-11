@@ -26,7 +26,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export default function FixFirstPage() {
   const [data, setData] = useState<Payload | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [repo, setRepo] = useState("all");
+  // A link from the Repositories page names one (?repo=). The menu only renders once data has loaded on the client, so
+  // reading the URL here can't differ from what the server rendered.
+  const [repo, setRepo] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("repo")) ?? "all");
   const [severity, setSeverity] = useState<"all" | Severity>("all");
   const [top, setTop] = useState<number>(10);
   const [showDeferred, setShowDeferred] = useState(false);
@@ -36,7 +38,7 @@ export default function FixFirstPage() {
     authedFetch<Payload>("/api/fix-first").then(setData).catch(e => setErr(e instanceof Error ? e.message : "Couldn't rank your findings."));
   }, []);
 
-  const repos = useMemo(() => [...new Set((data?.items ?? []).map(i => i.repo))].sort((a, b) => a.localeCompare(b)), [data]);
+  const repos = useMemo(() => [...new Set([...(data?.items ?? []).map(i => i.repo), ...(repo === "all" ? [] : [repo])])].sort((a, b) => a.localeCompare(b)), [data, repo]);
   const filtered = useMemo(() => (data?.items ?? []).filter(i => (repo === "all" || i.repo === repo) && (severity === "all" || i.severity === severity)), [data, repo, severity]);
   const { now, deferred } = useMemo(() => splitByReach(filtered), [filtered]);
   const shown = now.slice(0, top);

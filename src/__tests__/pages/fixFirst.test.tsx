@@ -24,6 +24,7 @@ async function show(p: unknown) {
 }
 
 beforeEach(() => fetchMock.mockReset());
+afterEach(() => window.history.pushState({}, "", "/"));
 
 it("headline share, ranked list with links, and the can-wait findings apart", async () => {
   const many = Array.from({ length: 12 }, (_, k) => item(k + 1, 12 - k));             // scores 12..1, total 78
@@ -53,6 +54,20 @@ it("filters by repository and severity", async () => {
   fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "critical" } });
   expect(within(screen.getByRole("list", { name: "Fix first" })).getAllByRole("listitem")).toHaveLength(1);
   fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "low" } });
+  expect(screen.getByText("No findings match these filters.")).toBeInTheDocument();
+});
+
+it("opens on the repository the link names (from the Repositories page)", async () => {
+  window.history.pushState({}, "", "/fix-first?repo=o%2Fweb");
+  await show(payload([item(1, 9), item(2, 8, { repo: "o/web" })]));
+  expect(screen.getByLabelText("Repository")).toHaveValue("o/web");
+  expect(within(screen.getByRole("list", { name: "Fix first" })).getAllByRole("listitem")).toHaveLength(1);
+});
+
+it("a linked repository with nothing to fix stays selected", async () => {
+  window.history.pushState({}, "", "/fix-first?repo=o%2Fgone");
+  await show(payload([item(1, 9)]));
+  expect(screen.getByLabelText("Repository")).toHaveValue("o/gone");
   expect(screen.getByText("No findings match these filters.")).toBeInTheDocument();
 });
 

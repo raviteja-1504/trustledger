@@ -26,7 +26,18 @@ export async function allRows<T>(page: (from: number, to: number) => Page<T>): P
   return out;
 }
 
-export interface ScanRef { id: string; repo_full_name: string; created_at: string }
+export interface ScanRef {
+  id: string; repo_full_name: string; created_at: string;
+  /** queued | analyzing | completed | failed (the column defaults to completed). */
+  status?: string | null; pr_author?: string | null; files_total?: number | null; files_scanned?: number | null;
+}
+
+/**
+ * Only scans that finished. A queued, running or failed scan has no files yet (or never will), so taking one as a
+ * repository's latest would make its findings vanish until the next scan completes. A row without a status predates
+ * the column and was completed.
+ */
+export const completedScans = <S extends ScanRef>(scans: readonly S[]): S[] => scans.filter(s => s.status == null || s.status === "completed");
 
 /** The scans a viewer may see, newest first, for active repositories; `scope` says whose they are. */
 export async function visibleScans(db: Db, orgId: string, role: string | undefined, userId: string | null | undefined): Promise<{ scans: ScanRef[]; scope: "org" | "own" }> {
@@ -41,7 +52,7 @@ export async function visibleScans(db: Db, orgId: string, role: string | undefin
   const { data: active } = await db.from("repositories").select("repo_full_name").eq("org_id", orgId).eq("is_active", true) as { data: { repo_full_name: string }[] | null };
   const activeRepos = new Set((active ?? []).map(r => r.repo_full_name));
   const scans = (await allRows<ScanRef>((f, t) => {
-    let q = db.from("scans").select("id, repo_full_name, created_at").eq("org_id", orgId);
+    let q = db.from("scans").select("id, repo_full_name, created_at, status, pr_author, files_total, files_scanned").eq("org_id", orgId);
     if (ownLogin) q = q.eq("pr_author", ownLogin);
     return q.order("created_at", { ascending: false }).order("id", { ascending: true }).range(f, t) as unknown as Page<ScanRef>;
   })).filter(s => activeRepos.has(s.repo_full_name));

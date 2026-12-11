@@ -17,7 +17,7 @@ import { buildRuleCatalog, type CatalogRule } from "@/lib/ruleCatalog";
 import { createServiceClient } from "@/lib/supabase";
 import { safeError } from "@/lib/errors";
 import { countRuleUsage, latestScanPerRepo, locationsForRule, previousScanPerRepo, type IndicatorRow, type RuleUsage } from "@/lib/ruleUsage";
-import { scanFileRows, visibleScans } from "@/lib/latestScans";
+import { completedScans, scanFileRows, visibleScans } from "@/lib/latestScans";
 
 let cachedRules: CatalogRule[] | null = null;
 
@@ -27,7 +27,8 @@ async function indicatorRows(db: ReturnType<typeof createServiceClient>, orgId: 
 
 async function usageFor(orgId: string, role: string | undefined, userId: string | null | undefined): Promise<{ usage: Record<string, RuleUsage>; scope: "org" | "own" }> {
   const db = createServiceClient();
-  const { scans, scope } = await visibleScans(db, orgId, role, userId);
+  const { scans: seen, scope } = await visibleScans(db, orgId, role, userId);
+  const scans = completedScans(seen);
   const latest = latestScanPerRepo(scans);
   const previous = previousScanPerRepo(scans);
   const [rows, prevRows] = await Promise.all([indicatorRows(db, orgId, [...latest.keys()]), indicatorRows(db, orgId, [...previous.keys()])]);
@@ -36,7 +37,8 @@ async function usageFor(orgId: string, role: string | undefined, userId: string 
 
 async function locationsFor(orgId: string, role: string | undefined, userId: string | null | undefined, ruleId: string, repo: string | null) {
   const db = createServiceClient();
-  const { scans, scope } = await visibleScans(db, orgId, role, userId);
+  const { scans: seen, scope } = await visibleScans(db, orgId, role, userId);
+  const scans = completedScans(seen);
   const latest = latestScanPerRepo(scans);
   const rows = await indicatorRows(db, orgId, [...latest.keys()]);
   return { ...locationsForRule(rows, latest, ruleId, { repo }), scope };

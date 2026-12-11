@@ -187,7 +187,8 @@ const ALL_LINKS: Array<{
   { href: "/threats",         label: "Threats",         icon: ViolationsIcon,  permission: null                         },
   { href: "/fix-first",       label: "Fix First",       icon: VulnIcon,        permission: null                         },
   // Code Risk
-  { href: "/scans",           label: "Scan History",    icon: ScansNavIcon,    permission: null                         },
+  { href: "/repositories",    label: "Repositories",    icon: DepsIcon,        permission: null,  roles: ["admin","security_reviewer"] },
+  { href: "/scans",           label: "Scan History",   icon: ScansNavIcon,    permission: null                         },
   { href: "/secrets",         label: "Secrets",         icon: SecretsIcon,     permission: null,  roles: ["admin","security_reviewer"] },
   { href: "/dependencies",    label: "Dependencies",    icon: DepsIcon,        permission: null,  roles: ["admin","security_reviewer"] },
   { href: "/api-security",    label: "API Security",    icon: ApiSecIcon,      permission: null,  roles: ["admin","security_reviewer"] },
@@ -495,7 +496,7 @@ export default function Sidebar() {
         {[
           { label:"Overview",    hrefs:["/dashboard","/analytics","/trust-score"] },
           { label:"Threats",     hrefs:["/threats","/fix-first"] },
-          { label:"Code Risk",   hrefs:["/scans","/secrets","/dependencies","/api-security"] },
+          { label:"Code Risk",   hrefs:["/repositories","/scans","/secrets","/dependencies","/api-security"] },
           { label:"Compliance",  hrefs:["/compliance","/sla","/risk-register"] },
           { label:"Audit",       hrefs:["/audit","/reports","/rules"] },
           { label:"AI Intel",    hrefs:["/shadow-ai"] },

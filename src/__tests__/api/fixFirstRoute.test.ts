@@ -23,11 +23,11 @@ const scan = (id: string, repo: string, at: string, author = "dev1") => ({ id, o
 const ind = (id: string, o: Record<string, unknown> = {}) => ({ id, label: id, severity: "high", cwe: "CWE-89", reachability: "reachable", confidence: 90, ...o });
 const file = (scan_id: string, path: string, indicators: unknown[], org_id = "org-1") => ({ org_id, scan_id, file_path: path, indicators });
 
-function seed(triage: Record<string, unknown>[] = []) {
+function seed(triage: Record<string, unknown>[] = [], extraScans: Record<string, unknown>[] = []) {
   db = fakeSupabase({
     repositories: [{ org_id: "org-1", repo_full_name: "o/api", is_active: true }, { org_id: "org-1", repo_full_name: "o/web", is_active: true }, { org_id: "org-1", repo_full_name: "o/off", is_active: false }],
     org_members: [{ org_id: "org-1", user_id: "u-dev", github_login: "dev1" }],
-    scans: [scan("a1", "o/api", "2026-10-01"), scan("a2", "o/api", "2026-10-05", "dev2"), scan("w1", "o/web", "2026-10-03"), scan("x1", "o/off", "2026-10-06")],
+    scans: [scan("a1", "o/api", "2026-10-01"), scan("a2", "o/api", "2026-10-05", "dev2"), scan("w1", "o/web", "2026-10-03"), scan("x1", "o/off", "2026-10-06"), ...extraScans],
     scan_files: [
       file("a1", "old.py", [ind("old")]),
       file("a2", "db.py", [ind("sqli", { severity: "critical", fingerprint: "fp1" }), ind("eval", { fingerprint: "fp2" })]),
@@ -68,6 +68,17 @@ describe("GET /api/fix-first", () => {
     auth = { org_id: "org-1", role: "developer", user_id: "u-nobody" };
     const none = (await get()).body;
     expect(none).toMatchObject({ items: [], total: 0, repos: 0, scope: "own" });
+  });
+
+  it("a newer queued, running or failed scan doesn't hide the last completed one", async () => {
+    seed([], [
+      { ...scan("a3", "o/api", "2026-10-07"), status: "failed" },
+      { ...scan("w2", "o/web", "2026-10-08"), status: "queued" },
+      { ...scan("w3", "o/web", "2026-10-09"), status: "analyzing" },
+    ]);
+    const { body } = await get();
+    expect(body.items.map(i => i.ruleId)).toEqual(["sqli", "eval", "xss"]);
+    expect(body.scannedAt).toEqual({ "o/api": "2026-10-05", "o/web": "2026-10-03" });
   });
 
   it("401 without a valid key", async () => {
